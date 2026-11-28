@@ -1,0 +1,12 @@
+[submodule "buyu-image"]
+	path = buyu-image
+	url = ../buyu-image.git
+	branch = main
+[submodule "buyu-client"]
+	path = buyu-client
+	url = ../buyu-client.git
+	branch = main
+[submodule "buyu-server"]
+	path = buyu-server
+	url = ../buyu-server.git
+	branch = main
