@@ -6,6 +6,10 @@
 	path = buyu-client
 	url = ../buyu-client.git
 	branch = main
+[submodule "buyu-fishing-server"]
+	path = buyu-fishing-server
+	url = ../buyu-fishing-server.git
+	branch = main
 [submodule "buyu-server"]
 	path = buyu-server
 	url = ../buyu-server.git
