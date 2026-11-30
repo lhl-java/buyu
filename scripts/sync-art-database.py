@@ -15,6 +15,7 @@ EXTRA_CATALOGS = [
     IMG_ROOT / "assets" / "runtime-catalog.multiplayer-v1.json",
     IMG_ROOT / "assets" / "runtime-catalog.multiplayer-v2.json",
     IMG_ROOT / "assets" / "runtime-catalog.guardian-classics-v2.json",
+    IMG_ROOT / "assets" / "runtime-catalog.multiplayer-v3.json",
 ]
 OUT_DB_PATH = ROOT / "buyu-client" / "Assets" / "Resources" / "Buyu" / "art-database.json"
 
@@ -43,6 +44,13 @@ def main():
         "fx-net-mid": (220.0, 220.0),
         "fx-net-high": (260.0, 260.0),
         "fx-guard-rebound": (256.0, 256.0),
+        "fx-guanhai-xianjian-burst": (420.0, 420.0),
+    }
+    static_display_overrides = {
+        "cannons/projectiles/guanhai-xianjian": [118.0, 118.0],
+        "ui/multiplayer-v3/spring-fortune-wheel-disc": [540.0, 540.0],
+        "ui/multiplayer-v3/spring-fortune-wheel-frame": [540.0, 540.0],
+        "ui/multiplayer-v3/spring-fortune-wheel-button": [540.0, 540.0],
     }
 
     existing_asset_ids = {a["id"] for a in base["assets"]}
@@ -55,6 +63,7 @@ def main():
             continue
         mp = json.loads(cat_path.read_text(encoding="utf-8"))
         mp_by_id = {a["id"]: a for a in mp.get("assets", [])}
+        mp_by_file = {a["file"]: a for a in mp.get("assets", [])}
 
         for a in mp.get("assets", []):
             # Static items (skip animation frames which live inside clips[])
@@ -63,7 +72,7 @@ def main():
             if a["id"] in existing_asset_ids:
                 continue
             anchor = a.get("anchor") or [0.5, 0.5]
-            disp = a.get("displaySize") or [a["width"], a["height"]]
+            disp = static_display_overrides.get(a["id"]) or a.get("displaySize") or [a["width"], a["height"]]
             entry = {
                 "id": a["id"],
                 "name": a.get("name", a["id"]),
@@ -92,7 +101,7 @@ def main():
                 continue
 
             root = c.get("root") or [0.5, 0.5]
-            durations = c.get("durationsMs") or []
+            durations = c.get("durationsMs") or c.get("previewFrameDurationsMs") or []
             fps = c.get("fps") or (1000.0 / (sum(durations) / len(durations)) if durations else 16.0)
 
             if "/" in cid:
@@ -109,8 +118,13 @@ def main():
                 disp_w, disp_h = float(canvas[0]) * 0.5, float(canvas[1]) * 0.5
 
             frames_out = []
-            for idx, fid in enumerate(c["frames"]):
-                fa = mp_by_id[fid]
+            raw_frames = c.get("frames")
+            if isinstance(raw_frames, list):
+                frame_refs = [mp_by_id[fid] for fid in raw_frames]
+            else:
+                frame_refs = [mp_by_file[fpath] for fpath in c.get("files", [])]
+
+            for idx, fa in enumerate(frame_refs):
                 dur = float(durations[idx]) if idx < len(durations) else (1000.0 / float(fps))
                 frames_out.append({
                     "file": fa["file"],
