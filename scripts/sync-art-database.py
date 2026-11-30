@@ -14,6 +14,7 @@ BASE_DB_PATH = IMG_ROOT / "unity" / "BuyuClient" / "Assets" / "Resources" / "Buy
 EXTRA_CATALOGS = [
     IMG_ROOT / "assets" / "runtime-catalog.multiplayer-v1.json",
     IMG_ROOT / "assets" / "runtime-catalog.multiplayer-v2.json",
+    IMG_ROOT / "assets" / "runtime-catalog.guardian-classics-v2.json",
 ]
 OUT_DB_PATH = ROOT / "buyu-client" / "Assets" / "Resources" / "Buyu" / "art-database.json"
 
