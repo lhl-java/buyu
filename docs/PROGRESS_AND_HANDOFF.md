@@ -45,18 +45,24 @@ cd ..
 
 ### 1. 仓库拓扑与 LFS 瘦身
 - `lhl-java/buyu`：总控父仓，统一锁定 4 个 submodule 及跨端工具脚本。
-- `lhl-java/buyu-image`：Git LFS 瘦身完成（对象包约 `8.4 MiB`），设计源图（`designs/`）与正式运行时（`assets/`）彻底分离。
-- `lhl-java/buyu-server`：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（已零冲突快进至最新 `df276cfb`）。
-- `lhl-java/buyu-fishing-server`：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口。
+- `lhl-java/buyu-image`：Git LFS 瘦身完成，设计源图（`designs/`）与正式运行时（`assets/`）彻底分离。
+- `lhl-java/buyu-server`：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（已零冲突快进至上游最新 `cc71f9f1`，累计无冲突跟进 5 个上游修复提交）。
+- `lhl-java/buyu-fishing-server`：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口 + 良心商业化/永不过期游历通行证服务（4 组全量集成测试全部通过）。
 - `lhl-java/buyu-client`：Unity 跨全平台客户端，**3 大运行时底座 + `IPlatformService` 平台适配层**，支持 PC（Steam/Steam Deck/WeGame/Epic/TapTap PC/itch.io）、原生移动端（Android/iOS/鸿蒙 + ASTC）、国内全小游戏（微信 `wx`/抖音 `tt`/快手 `ks`/QQ/B站/支付宝/快游戏）与海外网页小游戏（Discord Activities/YouTube Playables/Poki/CrazyGames/Telegram Mini Apps），并预留 Switch/PS5/Xbox 手柄输入。
 
-### 2. 已全量接入的运行时美术资产（`1,094` 张独立 PNG / `1,008` 静态资产 / `98` 套动画，零缺失）
+### 2. 已全量接入的运行时美术资产（`1,097` 张独立 PNG / `1,011` 静态资产 / `98` 套动画，零缺失）
 - 基础套件（924 PNG / 89 动画）：31 屏完整 UI、4 大海域、36 规范鱼种、6 炮、6 技能、3 海域 Boss、道童动画。
 - `multiplayer-v1`（112 PNG / 7 动画）：鱼潮/Boss 横幅、Boss 血条、狂暴蓄力条、爆金转环+艺术字、6 炮专属弹丸、三档渔网、冰封霜框、6 战术表情与聊天气泡、座位光环/空座/断线/房主标、Boss 怒态循环。
 - `multiplayer-v2` & `guardian-classics-v2`（36 PNG / 1 动画）：3 种功能鱼底环、紫电光束、合击铭牌、Boss 反击预警与 8 帧灵盾反震、9 位古典护法名将（关羽/诸葛亮/赵云/鲁智深/林冲/武松/孙悟空/猪八戒/哪吒）全身+头像+4 枚神通图标。
 - `multiplayer-v3`（18 PNG / 1 动画）：三界阵营羁绊徽章（3）、贯海仙剑飞行体+8 帧终爆、新春 8 格大转盘 3 层底图+同桌红包、60 秒渔王竞速积分条+金冠。
 - `spring-festival-v1`（4 PNG，`gpt-image-2.6-sunburst / max`）：启动页与仙港大厅春节顶部挂饰边条、贯海仙剑专属按钮（常态/按下态）、同桌庆典通用横幅底板，全部附带 `.generation.json` 逐图来源回执。
+- `monetization-v1`（3 PNG，`gpt-image-2.6-sunburst / max`）：永久免广告特权卡玉牌图标、永不过期游历通行证徽章、中心全透明镂空的招财金元宝头像框，全部附带相对路径 `.generation.json` 来源回执。
 
-### 3. 冷启动陪玩与防卡死收口机制
+### 3. 冷启动陪玩、防卡死收口与良心商业化预留（「不肝、不氪、不像上班、随时玩」）
 - **同桌 AI 道友自动补位（真人进桌秒让座）**：房间仅 1 位真人时自动补位 2 名古典护法名将 AI 道友（首位优先匹配真人同阵营直接激活三界阵营羁绊），陪打 Boss 触发合击、参与 60 秒竞速、发表情，房间列表仍只计真人人数；一旦第 2 位真人入桌，AI 立刻让座退场。
 - **每日灵泉救济金（`POST /api/player/relief`）**：灵币 `< 500` 时每日可免费领取 3 次 `+3,000` 灵币，领取后同步入账至在桌实时座位与持久存档，在渔桌灵币不足弹窗及背包底部均可一键领取。
+- **零 Pay-to-Win 良心商业化分层体系（`/api/monetization/*` + `IPlatformService`）**：
+  - **四条硬红线**：策略接口显式声明 `pay_to_win=false / gacha_for_stats=false / forced_interstitials=false / stamina_lock=false / season_wipe_pass=false`；去除“每日逼打卡”措辞，改为轻松游历目标与累计不断签迎新礼。
+  - **按端分层变现**：PC/主机端零广告，支持内容扩展 DLC（`dlc_spring_palace_pack` / `dlc_classics_wardrobe`）；小游戏/网页端杜绝强制插屏，仅提供玩家主动点击的自愿激励视频接口（`BuyuPlatform_ShowVoluntaryRewardedAd`）与一次性低价「永久免广告特权卡」（`ad_free_forever`，买断后直接跳过广告秒领福礼）。
+  - **全平台纯外观直购 & 社交共享裂变**：明码标价 0 数值纯外观（招财金元宝头像框、新春聚宝海宴同桌共享主题、新春花灯聊天气泡、八方来财称号、玉金流光炮台光环）；任一同桌道友佩戴「新春聚宝海宴」主题，全桌 4 人通过 `FishingTableSnapshot.shared_room_theme_id` 自动共享春节视觉氛围。
+  - **永不过期游历通行证**：正常捕鱼自动累积 `travel_pass_xp`（常规鱼 +10、Boss +50），免费轨与典藏纯外观轨均永久有效、绝不赛季清零逼肝。
