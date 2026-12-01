@@ -18,6 +18,7 @@ EXTRA_CATALOGS = [
     IMG_ROOT / "assets" / "runtime-catalog.multiplayer-v3.json",
     IMG_ROOT / "assets" / "runtime-catalog.spring-festival-v1.json",
     IMG_ROOT / "assets" / "runtime-catalog.monetization-v1.json",
+    IMG_ROOT / "assets" / "runtime-catalog.tournament-v1.json",
 ]
 OUT_DB_PATH = ROOT / "buyu-client" / "Assets" / "Resources" / "Buyu" / "art-database.json"
 
