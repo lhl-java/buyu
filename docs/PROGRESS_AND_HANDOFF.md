@@ -46,9 +46,10 @@ cd ..
 ### 1. 仓库拓扑与 LFS 瘦身
 - `lhl-java/buyu`：总控父仓，统一锁定 4 个 submodule 及跨端工具脚本。
 - `lhl-java/buyu-image`：Git LFS 瘦身完成，设计源图（`designs/`）与正式运行时（`assets/`）彻底分离。
-- `lhl-java/buyu-server`：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（已零冲突快进至上游最新 `cc71f9f1`，累计无冲突跟进 5 个上游修复提交）。
-- `lhl-java/buyu-fishing-server`：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口 + 良心商业化/永不过期游历通行证服务（4 组全量集成测试全部通过）。
-- `lhl-java/buyu-client`：Unity 跨全平台客户端，**3 大运行时底座 + `IPlatformService` 平台适配层**，支持 PC（Steam/Steam Deck/WeGame/Epic/TapTap PC/itch.io）、原生移动端（Android/iOS/鸿蒙 + ASTC）、国内全小游戏（微信 `wx`/抖音 `tt`/快手 `ks`/QQ/B站/支付宝/快游戏）与海外网页小游戏（Discord Activities/YouTube Playables/Poki/CrazyGames/Telegram Mini Apps），并预留 Switch/PS5/Xbox 手柄输入。
+- `lhl-java/buyu-server`：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（已零冲突快进至上游最新 `17f9be5c`，累计无冲突跟进 8 个上游修复提交）。
+- `lhl-java/buyu-fishing-server`：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口 + 良心商业化（`combat_bonus == 0` 硬校验、8 折组合包、好友赠礼、CORS 预检、`JsonUtility` 扁平数组）+ 公平晋级大奖赛（5 组集成测试 + 真实二进制 E2E 全部通过）。
+- `lhl-java/buyu-client`：Unity 跨全平台客户端，**3 大运行时底座 + `IPlatformService` 平台适配层**，场景构建期自动挂载 UGUI `EventSystem` 与手柄焦点导航，覆盖 PC（Steam/Steam Deck/WeGame/Epic/TapTap PC/itch.io）、原生移动端（Android/iOS/鸿蒙 + ASTC）、国内全小游戏（微信 `wx`/抖音 `tt`/快手 `ks`/QQ/B站/支付宝/快游戏）与海外网页小游戏（Discord Activities/YouTube Playables/Poki/CrazyGames/Telegram Mini Apps），并预留 Switch/PS5/Xbox 手柄输入。
+- 完整架构与良心商业化设计规范见 `docs/FAIR_MONETIZATION_AND_ARCHITECTURE.md`。
 
 ### 2. 已全量接入的运行时美术资产（`1,100` 张独立 PNG / `1,014` 静态资产 / `98` 套动画，零缺失）
 - 基础套件（924 PNG / 89 动画）：31 屏完整 UI、4 大海域、36 规范鱼种、6 炮、6 技能、3 海域 Boss、道童动画。

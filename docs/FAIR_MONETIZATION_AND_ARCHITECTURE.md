@@ -1,0 +1,57 @@
+# 《灵海仙渔》多人联机全栈架构与良心商业化设计规范
+
+> 本文档完整沉淀《灵海仙渔》的仓库拓扑、服务端解耦架构、全平台 Unity 客户端底座、玩家体验四条硬红线与按端分层良心商业化落地方案。仓内一律使用相对路径，不包含任何本机盘符、用户名或明文 API Key。
+
+---
+
+## 一、仓库拓扑与 Git LFS 瘦身
+
+| 仓库 | 角色 | 说明 |
+| --- | --- | --- |
+| `buyu`（主控仓） | Umbrella 父仓 | 统一锁定 4 个相对路径 Submodule（`../<repo>.git`）及编排脚本（`scripts/`）与架构/接续文档（`docs/`） |
+| `buyu-image` | 美术与 LFS 资产仓 | 设计源图（`designs/`）与正式运行图（`assets/`）彻底分离；当前纳管 `1,100` 张独立运行时 PNG（`1,014` 静态资产 + `98` 套动画），全部 AI 新增图均附带相对路径 `.generation.json` 来源回执 |
+| `buyu-server` | 局外平台服（纯净 Fork） | Fork 自 `luyuan-cpp/xuanming-server-mmo` 并保留 `upstream` 上游同步链路，零修改上游原文件，通过 `scripts/sync-upstream-server.ps1` 零冲突快进跟进上游修复 |
+| `buyu-fishing-server` | 独立多人实时战斗服 | 独立 Go 1.24 实时捕鱼战斗服 + 局外接口 + 公平晋级大奖赛 + 良心商业化模块，彻底脱离原 MMO 回合制战斗服，通过 `XuanmingHTTPBridge`（建房/票据/幂等结算）与平台服解耦对接 |
+| `buyu-client` | 跨全端 Unity 客户端 | 3 大运行时底座 + 统一 `IPlatformService` 平台适配层，覆盖 PC / 移动端 / 国内外小游戏与网页 / 主机预留 |
+
+---
+
+## 二、服务端架构评估与接口规范
+
+1. **架构可行性结论**：**纯净上游 Fork + 独立专属战斗服**是最优解。
+   - 上游 `xuanming-server-mmo` 持续高频演进（目前已多次实测 `merge --ff-only upstream/main` 零冲突跟进），保持 `buyu-server` 零侵入即可无痛继承所有基础架构与严重 Bug 修复。
+   - 多人实时捕鱼是高频帧同步/弹道/鱼潮/Boss 共斗场景，独立 Go 服务 `buyu-fishing-server` 同时开放 HTTP (`:8081`)、原生 TCP (`:19100`) 与二进制 WebSocket (`:19101/ws`)，互不牵绊。
+2. **WebGL / 小游戏兼容契约**：
+   - 全量 HTTP 接口内置 `withCORS` 中间件，默认放行 `OPTIONS` 预检请求（HTTP 204）与 `Content-Type, Authorization, X-Internal-Key, X-Requested-With` 头。
+   - `Profile` 响应在保留 `map` 兼容老客户端的同时，由 `cloneProfile` 统一生成排序稳定的 **Unity `JsonUtility` 扁平数组字段**：`bag_list`、`encyclopedia_list`、`equipped_cosmetic_list`、`entitlement_list`。
+
+---
+
+## 三、全平台 Unity 客户端底座（3 底座 + 1 适配层）
+
+统一收口至 `Assets/Scripts/Platform/IPlatformService.cs`，涵盖登录票据、好友同桌邀请、成就、云存档、震动、小游戏胶囊安全区、自愿激励视频广告与渠道权益验证：
+
+1. **PC / 桌面端底座（`DesktopPlatformService`）**：Steam（含 Steam Deck 16:10）/ WeGame / Epic / TapTap PC / itch.io；键鼠 + 手柄双输入；`BuyToPlayPlusDlc` 零广告模式。
+2. **原生移动端底座（`MobilePlatformService`）**：Android / iOS / HarmonyOS NEXT（TapTap / 好游快爆 / B 站 / 4399 / App Store / Google Play / 国内应用商店）；触控 + 刘海安全区 + ASTC 压缩预设（`BuyuPlatformBuildTools.ConfigureMobileAstcPreset`）。
+3. **WebGL / WASM 小游戏与网页底座（`WebMiniGamePlatformService` + `BuyuWebSocket.jslib` + `BuyuPlatformBridge.jslib`）**：自动识别 `wx`（微信）/ `tt`（抖音）/ `ks`（快手）/ `qq` / `bl` / `my` / `qg` 及海外 Discord Activities / YouTube Playables / Poki / CrazyGames / Telegram Mini Apps；全走 WSS/HTTPS，采用分层按需预加载与远端 CDN 导出瘦身（`ExportRemoteCdnArtForWebGLAndWeChat`）。
+4. **主机平台预留（`ConsolePlatformService`）**：Switch / Switch 2 / PS5 / Xbox Series X|S；`BuyuOnlineSceneBuilder` 场景构建期直接挂载 `EventSystem` + `StandaloneInputModule`，所有弹窗开启时自动聚焦首个可交互 `Selectable` 控件，支持纯手柄焦点导航。
+
+---
+
+## 四、玩家体验四条硬红线与良心商业化落地（「不肝、不氪、不像上班、随时玩」）
+
+### 1. 四条体验硬红线（已写入服务端启动期硬校验）
+- **校验函数**：`player.ValidateEthicalMonetizationInvariants()` 在 `server.New(...)` 启动时强制执行，任何违背将直接拒绝启动并在单元测试中报错：
+  - `pay_to_win == false`、`gacha_for_stats == false`、`forced_interstitials == false`、`stamina_lock == false`、`season_wipe_pass == false`
+  - **商城 / 纯外观 / 组合包 / 权益礼包数据模型全部硬约束 `combat_bonus == 0`**。
+- **不像上班**：去除“每日逼打卡”措辞，改为「轻松游历目标」与「七日迎新见面礼（累计不断签）」；无体力卡死限制，灵币低于 `500` 时提供每日 3 次免费灵泉救济金（`+3,000`）。
+- **不肝、随时玩**：单局随进随退，独行玩家自动触发冷启动 AI 古典名将陪玩（真人进桌秒让座）；公平 3 轮淘汰晋级大奖赛 3~4 分钟一届、统一发放 `10,000` 免费公平筹码，6 阶仙渔段位永不清零、永不掉段。
+
+### 2. 按端分层的良心变现体系
+| 平台层 | 变现策略 | 已落地接口与 UI |
+| --- | --- | --- |
+| **PC / 主机端** | 低价买断本体 + 0 数值内容/外观扩展 DLC（零广告） | `dlc_spring_palace_pack`、`dlc_classics_wardrobe`；`POST /api/monetization/unlock-entitlement` |
+| **小游戏 / 网页端** | 零强制插屏；仅提供玩家主动点击的自愿激励视频 + 一次性「永久免广告特权卡」 | `BuyuPlatform_ShowVoluntaryRewardedAd`（支持 `wx`/`tt`/`ks`/`qq`/`Poki`/`CrazyGames`）；`ad_free_forever` 买断后调用 `/api/monetization/voluntary-ad-reward` 直接返回 `ad_skipped: true` 秒领福礼 |
+| **全平台长期营收** | 明码标价 0 数值纯外观直购 + 8 折智能折减组合包 + 好友赠礼裂变 | 6 件纯外观 + 2 套 8 折自动扣减已拥有单品的组合包（`/api/monetization/buy-bundle`）+ 好友赠礼与飞书贺礼邮件（`/api/monetization/gift-cosmetic`） |
+| **永不过期游历通行证** | 一次解锁永久有效、绝不赛季清零逼肝 | 捕鱼自动累积 `travel_pass_xp`（常规鱼 +10、Boss +50、参赛额外加成）；`POST /api/monetization/claim-pass` |
+| **多人同桌社交视觉共享** | 房内任一队友佩戴春节招财主题，全桌 4 人共享视觉氛围（0 数值） | `cos_room_spring_banquet` 通过 `FishingTableSnapshot.shared_room_theme_id` 实时同步全桌 |
