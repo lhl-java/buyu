@@ -7,7 +7,7 @@
 ### 1. 基础环境依赖
 - **Git + Git LFS**（`git lfs install`）
 - **Go 1.24+**（用于独立多人捕鱼战斗服 `buyu-fishing-server`）
-- **Unity 6000.x+**（推荐 `6000.6.0f1` 及以上，用于 `buyu-client`）
+- **Unity 7000.0.0a22**（已在 `7000.0.0a22 (dbac4d68c4de)` 实机通过 `ValidateOnlineProject` 全量导入、场景构建与精灵校验）
 - **Python 3.10+ + Pillow**（用于 `scripts/sync-art-database.py` 资产目录合库）
 - **protoc + protoc-gen-go**（仅修改 `fishing.proto` 时需要）
 
