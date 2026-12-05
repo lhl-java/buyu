@@ -3,6 +3,7 @@
 .idea/
 logs/
 tmp/
+dist/
 *.tmp
 *.log
 .DS_Store
