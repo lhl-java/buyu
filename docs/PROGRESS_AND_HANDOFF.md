@@ -25,9 +25,15 @@ git lfs pull
 cd buyu-fishing-server
 go test -v ./...
 
-# 一键启动独立战斗服（HTTP :8081 / Native TCP :19100 / WebSocket :19101/ws）
+# 一键启动独立战斗服（HTTP :8081 / Native TCP :19100 / WebSocket :19101/ws；若 Windows Hyper-V 保留默认端口会自动避让并由 HTTP 动态下发端口）
 cd ..
 .\scripts\start-buyu-server.ps1
+
+# 一键打开 Unity 7000.0.0a22 客户端工程（支持自动查找本机安装路径或通过 UNITY_EDITOR_PATH 指定）
+.\scripts\open-unity-client.bat
+
+# 本地多开联机（先在 Unity 菜单执行 Buyu -> Build -> Build Windows 64-bit Standalone Client 生成 dist/win64/BuyuClient.exe）
+.\scripts\launch-3-clients.bat
 ```
 
 ### 4. 配置本机多 Key OpenAI 生图脚本（仅在需要 AI 补图时，不入仓）
@@ -48,7 +54,7 @@ cd ..
 - `lhl-java/buyu-image`：Git LFS 瘦身完成，设计源图（`designs/`）与正式运行时（`assets/`）彻底分离。
 - `lhl-java/buyu-server`：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（已零冲突快进至上游最新 `17f9be5c`，累计无冲突跟进 8 个上游修复提交）。
 - `lhl-java/buyu-fishing-server`：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口 + 良心商业化（`combat_bonus == 0` 硬校验、8 折组合包、好友赠礼、CORS 预检、`JsonUtility` 扁平数组）+ 公平晋级大奖赛（5 组集成测试 + 真实二进制 E2E 全部通过）。
-- `lhl-java/buyu-client`：Unity 跨全平台客户端，**3 大运行时底座 + `IPlatformService` 平台适配层**，场景构建期自动挂载 UGUI `EventSystem` 与手柄焦点导航，覆盖 PC（Steam/Steam Deck/WeGame/Epic/TapTap PC/itch.io）、原生移动端（Android/iOS/鸿蒙 + ASTC）、国内全小游戏（微信 `wx`/抖音 `tt`/快手 `ks`/QQ/B站/支付宝/快游戏）与海外网页小游戏（Discord Activities/YouTube Playables/Poki/CrazyGames/Telegram Mini Apps），并预留 Switch/PS5/Xbox 手柄输入。
+- `lhl-java/buyu-client`：Unity `7000.0.0a22` + URP `17.7.0`（`Assets/Settings/BuyuURPAsset.asset` + `UniversalAdditionalCameraData`）跨全平台客户端，**3 大运行时底座 + `IPlatformService` 平台适配层**，支持多开 CLI 账号参数（`-buyu-uid`/`-buyu-name`/`-buyu-portrait`/`-buyu-server`/`-buyu-mute`）与后台不暂停（`runInBackground=true`），场景构建期自动挂载 UGUI `EventSystem` 与手柄焦点导航，覆盖 PC（Steam/Steam Deck/WeGame/Epic/TapTap PC/itch.io）、原生移动端（Android/iOS/鸿蒙 + ASTC）、国内全小游戏（微信 `wx`/抖音 `tt`/快手 `ks`/QQ/B站/支付宝/快游戏）与海外网页小游戏（Discord Activities/YouTube Playables/Poki/CrazyGames/Telegram Mini Apps），并预留 Switch/PS5/Xbox 手柄输入。
 - 完整架构与良心商业化设计规范见 `docs/FAIR_MONETIZATION_AND_ARCHITECTURE.md`。
 
 ### 2. 已全量接入的运行时美术资产（`1,100` 张独立 PNG / `1,014` 静态资产 / `98` 套动画，零缺失）
