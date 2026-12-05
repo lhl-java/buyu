@@ -19,6 +19,7 @@ EXTRA_CATALOGS = [
     IMG_ROOT / "assets" / "runtime-catalog.spring-festival-v1.json",
     IMG_ROOT / "assets" / "runtime-catalog.monetization-v1.json",
     IMG_ROOT / "assets" / "runtime-catalog.tournament-v1.json",
+    IMG_ROOT / "assets" / "runtime-catalog.table-hud-v2.json",
 ]
 OUT_DB_PATH = ROOT / "buyu-client" / "Assets" / "Resources" / "Buyu" / "art-database.json"
 
@@ -168,6 +169,13 @@ def main():
 
     OUT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_DB_PATH.write_text(json.dumps(base, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Also mirror table-hud-v2 layout.json into Resources so Editor + PC/Mobile/WebGL/WeChat all read exact pixel sockets
+    hud_layout_src = IMG_ROOT / "assets" / "ui" / "table-hud-v2" / "layout.json"
+    if hud_layout_src.is_file():
+        (OUT_DB_PATH.parent / "table-hud-v2-layout.json").write_text(
+            hud_layout_src.read_text(encoding="utf-8"), encoding="utf-8"
+        )
 
     # Verify every single file exists on disk
     unique_files = set()
