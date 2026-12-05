@@ -55,6 +55,17 @@ def main():
         "ui/multiplayer-v3/spring-fortune-wheel-frame": [540.0, 540.0],
         "ui/multiplayer-v3/spring-fortune-wheel-button": [540.0, 540.0],
     }
+    # Unity Sprite.border [left, bottom, right, top] overrides for HUD chrome strips
+    # whose center bands are flat parchment/jade so wide/tall scaling never distorts end-caps.
+    nineslice_unity_overrides = {
+        "ui/hud/resource-capsule": [96.0, 26.0, 96.0, 26.0],
+        "ui/hud/bottom-rail": [112.0, 32.0, 112.0, 32.0],
+        "ui/multiplayer-v1/seat-self-badge": [116.0, 36.0, 116.0, 36.0],
+    }
+
+    for a in base["assets"]:
+        if a["id"] in nineslice_unity_overrides:
+            a["nineSlice"] = nineslice_unity_overrides[a["id"]]
 
     existing_asset_ids = {a["id"] for a in base["assets"]}
     existing_clip_ids = {c["id"] for c in base["clips"]}
@@ -91,7 +102,7 @@ def main():
                 "durationMs": 0.0,
                 "sha256": a.get("sha256", ""),
             }
-            ns = source_nineslice_to_unity(a.get("nineSlice"))
+            ns = nineslice_unity_overrides.get(a["id"]) or source_nineslice_to_unity(a.get("nineSlice"))
             if ns:
                 entry["nineSlice"] = ns
             base["assets"].append(entry)
