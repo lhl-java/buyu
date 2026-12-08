@@ -1,0 +1,80 @@
+"""
+Lightweight threaded HTTP server for local WebGL testing of 灵海仙渔 (buyu):
+  - Serves dist/webgl/ at /
+  - Maps /StreamingAssets/BuyuArt/* directly to dist/cdn/BuyuArt/* (no 390 MiB duplicate copy)
+  - Adds CORS + WASM/JS/GZ/BR headers so Unity WebGL2 boots smoothly on http://127.0.0.1:<port>/
+"""
+import argparse
+import functools
+import mimetypes
+import os
+import posixpath
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parent.parent
+WEBGL_DIR = ROOT / "dist" / "webgl"
+CDN_ART_DIR = ROOT / "dist" / "cdn" / "BuyuArt"
+
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/octet-stream", ".data")
+
+
+class BuyuWebGLHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
+        self.send_header("Cache-Control", "no-cache")
+        path = self.path.split("?", 1)[0]
+        if path.endswith(".gz"):
+            self.send_header("Content-Encoding", "gzip")
+        elif path.endswith(".br"):
+            self.send_header("Content-Encoding", "br")
+        super().end_headers()
+
+    def guess_type(self, path):
+        if path.endswith(".wasm.gz") or path.endswith(".wasm.br") or path.endswith(".wasm"):
+            return "application/wasm"
+        if path.endswith(".js.gz") or path.endswith(".js.br"):
+            return "application/javascript"
+        if path.endswith(".data.gz") or path.endswith(".data.br") or path.endswith(".data"):
+            return "application/octet-stream"
+        return super().guess_type(path)
+
+    def translate_path(self, path):
+        clean = unquote(path.split("?", 1)[0].split("#", 1)[0])
+        prefix = "/StreamingAssets/BuyuArt/"
+        if clean.startswith(prefix):
+            rel = posixpath.normpath(clean[len(prefix):]).lstrip("/")
+            if not rel.startswith(".."):
+                return str(CDN_ART_DIR / rel.replace("/", os.sep))
+        return super().translate_path(path)
+
+    def log_message(self, format, *args):
+        # Keep daemon stdout concise (skip noisy 200 asset ticks, log non-200 or index)
+        if len(args) >= 2 and str(args[1]) == "200" and "/assets/" in str(args[0]):
+            return
+        super().log_message(format, *args)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8088)
+    args = parser.parse_args()
+
+    if not WEBGL_DIR.is_dir():
+        raise SystemExit(f"Missing WebGL build directory: {WEBGL_DIR}")
+    if not CDN_ART_DIR.is_dir():
+        raise SystemExit(f"Missing exported CDN art directory: {CDN_ART_DIR}")
+
+    handler = functools.partial(BuyuWebGLHandler, directory=str(WEBGL_DIR))
+    httpd = ThreadingHTTPServer((args.host, args.port), handler)
+    print(f"[Buyu WebGL] Serving {WEBGL_DIR} (+ /StreamingAssets/BuyuArt -> {CDN_ART_DIR}) at http://{args.host}:{args.port}/", flush=True)
+    httpd.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

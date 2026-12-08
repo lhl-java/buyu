@@ -47,11 +47,13 @@
 - **不像上班**：去除“每日逼打卡”措辞，改为「轻松游历目标」与「七日迎新见面礼（累计不断签）」；无体力卡死限制，灵币低于 `500` 时提供每日 3 次免费灵泉救济金（`+3,000`）。
 - **不肝、随时玩**：单局随进随退，独行玩家自动触发冷启动 AI 古典名将陪玩（真人进桌秒让座）；公平 3 轮淘汰晋级大奖赛 3~4 分钟一届、统一发放 `10,000` 免费公平筹码，6 阶仙渔段位永不清零、永不掉段。
 
-### 2. 按端分层的良心变现体系
+### 2. 按端分层的良心变现体系（V2 升级已落地）
 | 平台层 | 变现策略 | 已落地接口与 UI |
 | --- | --- | --- |
-| **PC / 主机端** | 低价买断本体 + 0 数值内容/外观扩展 DLC（零广告） | `dlc_spring_palace_pack`、`dlc_classics_wardrobe`；`POST /api/monetization/unlock-entitlement` |
-| **小游戏 / 网页端** | 零强制插屏；仅提供玩家主动点击的自愿激励视频 + 一次性「永久免广告特权卡」 | `BuyuPlatform_ShowVoluntaryRewardedAd`（支持 `wx`/`tt`/`ks`/`qq`/`Poki`/`CrazyGames`）；`ad_free_forever` 买断后调用 `/api/monetization/voluntary-ad-reward` 直接返回 `ad_skipped: true` 秒领福礼 |
-| **全平台长期营收** | 明码标价 0 数值纯外观直购 + 8 折智能折减组合包 + 好友赠礼裂变 | 6 件纯外观 + 2 套 8 折自动扣减已拥有单品的组合包（`/api/monetization/buy-bundle`）+ 好友赠礼与飞书贺礼邮件（`/api/monetization/gift-cosmetic`） |
-| **永不过期游历通行证** | 一次解锁永久有效、绝不赛季清零逼肝 | 捕鱼自动累积 `travel_pass_xp`（常规鱼 +10、Boss +50、参赛额外加成）；`POST /api/monetization/claim-pass` |
-| **多人同桌社交视觉共享** | 房内任一队友佩戴春节招财主题，全桌 4 人共享视觉氛围（0 数值） | `cos_room_spring_banquet` 通过 `FishingTableSnapshot.shared_room_theme_id` 实时同步全桌 |
+| **PC / 主机端（Steam / WeGame）** | 低价买断本体 + 0 数值「一人买断全桌共享主题」内容/支持者 DLC（零广告） | `dlc_spring_palace_pack`、`dlc_classics_wardrobe`、`dlc_host_party_pack`（东海开黑支持者包，房主带 3 名免费好友共享龙宫盛宴主题）；`-channel-mode=steam_pc` 自动关闭广告位；`POST /api/monetization/unlock-entitlement` |
+| **小游戏 / 网页端（无版号合规隔离）** | 零强制插屏；仅提供周池 35 次（UTC+8 周一 05:00，零日清打卡）的 3 大按需自愿激励视频 + 一次性「永久免广告特权卡」；国内无版号期可通过 `-channel-mode=cn_no_isbn_minigame` 物理隐藏真钱内购与赠礼 | `POST /api/monetization/voluntary-ad-reward` 支持 `harbor_bonus`（+1,500 灵币）、`cosmetic_trial_1h`（指定纯外观 1 小时试穿）、`relief_double`（+3,000 灵币）；`ad_free_forever` 全部直接 `ad_skipped: true` 秒领 |
+| **全平台长期营收（高曝光纯外观 + 先试后买 + 节庆自选匣）** | 15 件明码标价 0 数值高曝光纯外观（含贯海仙剑大招换肤、元宝雨/青玉弹道、斩龙全桌横幅、名著拜年语音包、脆玉古筝爆金音效包、双全桌共享主题）+ 4 套 8 折自动折减组合包 + 1 小时免费试穿种草 + 定时无值守四选一节庆自选匣 | `POST /api/monetization/start-trial`（永不授永久权、实机全桌可见）；`POST /api/monetization/buy-choice-box`（服务端时间窗裁决，直授免开箱）；`POST /api/monetization/buy-bundle` |
+| **5 卷「永不绝版」游历手记书架** | 5 本独立主题卷宗（新春招财 / 三国水战 / 梁山聚义 / 大圣闹海 / 东海龙宫）永不下架、0 消耗自由切换在研卷宗、单卷满点自动顺延下一未满卷宗、支持好友互赠典藏轨与渠道退款精准回收 | `POST /api/monetization/select-pass`、`POST /api/monetization/unlock-pass-book`、`POST /api/monetization/claim-pass`、`POST /api/monetization/gift-cosmetic`、`POST /api/monetization/revoke-gift` |
+| **零每日打卡「仙渔轻享卡」（月/季卡）** | 30 天月卡 / 90 天季享卡（最多叠加 180 天），绝不拆成每天上线领！开卡一次性直赠灵玉与纪念外观 + 每周 3 次全衣柜 1 小时随心试穿 + 开黑房主自选主题权 | `POST /api/monetization/buy-light-card`（`light_card_monthly` / `light_card_quarterly`） |
+| **「同桌请客 / 财神烟花」情绪复购耗材** | 3 款 0 数值 4 人渔桌欢庆耗材（天海祈福灵灯 / 财神元宝烟花 / 仙港请茶席），一人燃放全桌共享满屏演出并派发可点击喜气红包；同桌领红包设个人每周 12,000 灵币软顶防蹲点挂机 | `POST /api/monetization/table-celebrate` + 房间实时广播 `FishingEmoteBroadcast(celebrate:*)` & `FishingFortuneWheelBroadcast(WinSliceIndex=255)` + `FishingRedPacketClaimRequest` |
+| **多人同桌社交视觉共享 & 裂变** | 房内任一队友佩戴或 1 小时试用「新春聚宝海宴 / 东海龙宫盛宴」主题，全桌 4 人通过 `shared_room_theme_id` 自动共享视觉氛围；战后提供趣味头衔战报一键复制拉好友开黑 | `FishingTableSnapshot.shared_room_theme_id` + 客户端趣味结算/斩龙战报卡（`OpenBossShareReportModal` / `OpenSettlementPanel`） + 新手 60 秒反偏见破冰引导 |
