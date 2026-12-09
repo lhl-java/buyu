@@ -83,4 +83,4 @@ cd ..
   - 完整收口 `rotation_v4` 服务端与客户端局内交互：客户端新增顶部轻量奇趣 HUD 条（`BuyuRotationHudBar`，实时展示万炮同源暗投倒计时、阴阳潮汐 30 秒翻倍倒计时、灵鲤护航血条波次、三界灵脉阵营比分条，并在 60 秒渔王竞速开启时自动错位零遮挡）与「万炮同源」10 秒暗投选炮+急律仙法弹窗（`BuyuCloneVoteModal`，直连 `FishingCloneVoteRequest`）；
   - 完整打通好友一键开黑闭环：支持创建不出现在公共列表、不自动拼路人的「好友私密桌」（`private_room` + 可选 `allow_bots`）；WebGL / 微信/抖音小游戏（`BuyuPlatformBridge.jslib`）与桌面端支持 `?room_id=XXXX` / `query.room_id` / `-room=` 启动直达入桌；支持房主/轻享卡/支持者 DLC 在桌内右侧一键实时切换全桌共享主题（`POST /api/fishing/room-theme` + `theme:*` 实时广播）；
   - 完成上线前商业化工程与图鉴收集收口：接入统一平台支付票据核验接口（`-require-receipt` 生产严格模式开关）+ `client_request_id` 幂等防双扣账本 + `POST /api/monetization/payment-reversal` 撤单无损回收接口；36 种灵鱼图鉴新增 12/24/36 种免费 0 数值收集外观里程碑（`POST /api/encyclopedia/milestone`）；
-  - 服务端 **8 组全链路 Go 集成测试全部通过**，客户端与服务端 **187 处图标资源 ID 零缺失**，`BuyuClient` 与 `BuyuClient.Editor` 均以 **0 错误**编译通过。
+  - 服务端 **8 组全链路 Go 集成测试全部通过**，客户端与服务端 **187 处图标资源 ID 零缺失**，`BuyuClient`（0 警告 0 错误）与 `BuyuClient.Editor`（0 错误）均编译通过，并已在 **Unity 7000.0.0a22 真机 PlayMode 下完成 10 屏逐图视觉复检（`BuyuUiVisualAudit.Run` 零异常、16:9 与 21:9 零遮挡）**。
