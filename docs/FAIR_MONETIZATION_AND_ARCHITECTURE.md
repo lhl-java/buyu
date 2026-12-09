@@ -44,7 +44,7 @@
 - **校验函数**：`player.ValidateEthicalMonetizationInvariants()` 在 `server.New(...)` 启动时强制执行，任何违背将直接拒绝启动并在单元测试中报错：
   - `pay_to_win == false`、`gacha_for_stats == false`、`forced_interstitials == false`、`stamina_lock == false`、`season_wipe_pass == false`
   - **商城 / 纯外观 / 组合包 / 权益礼包数据模型全部硬约束 `combat_bonus == 0`**。
-- **不像上班**：去除“每日逼打卡”措辞，改为「轻松游历目标」与「七日迎新见面礼（累计不断签）」；无体力卡死限制，灵币低于 `500` 时提供每日 3 次免费灵泉救济金（`+3,000`）。
+- **不像上班**：彻底清零“每日逼打卡”措辞，改为「本周轻松目标（每周一 05:00 刷新）」与「七日迎新见面礼（累计不断签）」；无体力卡死限制，灵币低于 `500` 时提供每周 21 次免费灵泉救济池（`+3,000`）；36 种灵鱼图鉴额外附带 12/24/36 种免费 0 数值收集里程碑外观。
 - **不肝、随时玩**：单局随进随退，独行玩家自动触发冷启动 AI 古典名将陪玩（真人进桌秒让座）；公平 3 轮淘汰晋级大奖赛 3~4 分钟一届、统一发放 `10,000` 免费公平筹码，6 阶仙渔段位永不清零、永不掉段。
 
 ### 2. 按端分层的良心变现体系（V2 升级已落地）
@@ -56,4 +56,5 @@
 | **5 卷「永不绝版」游历手记书架** | 5 本独立主题卷宗（新春招财 / 三国水战 / 梁山聚义 / 大圣闹海 / 东海龙宫）永不下架、0 消耗自由切换在研卷宗、单卷满点自动顺延下一未满卷宗、支持好友互赠典藏轨与渠道退款精准回收 | `POST /api/monetization/select-pass`、`POST /api/monetization/unlock-pass-book`、`POST /api/monetization/claim-pass`、`POST /api/monetization/gift-cosmetic`、`POST /api/monetization/revoke-gift` |
 | **零每日打卡「仙渔轻享卡」（月/季卡）** | 30 天月卡 / 90 天季享卡（最多叠加 180 天），绝不拆成每天上线领！开卡一次性直赠灵玉与纪念外观 + 每周 3 次全衣柜 1 小时随心试穿 + 开黑房主自选主题权 | `POST /api/monetization/buy-light-card`（`light_card_monthly` / `light_card_quarterly`） |
 | **「同桌请客 / 财神烟花」情绪复购耗材** | 3 款 0 数值 4 人渔桌欢庆耗材（天海祈福灵灯 / 财神元宝烟花 / 仙港请茶席），一人燃放全桌共享满屏演出并派发可点击喜气红包；同桌领红包设个人每周 12,000 灵币软顶防蹲点挂机 | `POST /api/monetization/table-celebrate` + 房间实时广播 `FishingEmoteBroadcast(celebrate:*)` & `FishingFortuneWheelBroadcast(WinSliceIndex=255)` + `FishingRedPacketClaimRequest` |
-| **多人同桌社交视觉共享 & 裂变** | 房内任一队友佩戴或 1 小时试用「新春聚宝海宴 / 东海龙宫盛宴」主题，全桌 4 人通过 `shared_room_theme_id` 自动共享视觉氛围；战后提供趣味头衔战报一键复制拉好友开黑 | `FishingTableSnapshot.shared_room_theme_id` + 客户端趣味结算/斩龙战报卡（`OpenBossShareReportModal` / `OpenSettlementPanel`） + 新手 60 秒反偏见破冰引导 |
+| **多人同桌社交视觉共享 & 裂变** | 房内任一队友佩戴或 1 小时试用「新春聚宝海宴 / 东海龙宫盛宴」主题，全桌 4 人通过 `shared_room_theme_id` 自动共享视觉氛围；支持「好友私密桌」+ `?room_id=` / 微信 `query.room_id` 链接直达入桌 + 房主/轻享卡/DLC 局内一键切换全桌主题；战后提供趣味头衔战报一键复制拉好友开黑 | `FishingTableSnapshot.shared_room_theme_id` + `POST /api/fishing/room-theme` + `private_room`/`allow_bots` + `BuyuPlatformBridge.jslib` 直达参数 + 客户端趣味战报卡 + 新手 60 秒破冰引导 |
+| **商业化工程防双扣 & 撤单合规** | 所有购买/解锁接口支持 `client_request_id` 幂等重放防双扣，生产环境可通过 `-require-receipt` 强制核验平台支付票据（Steam/Apple/Google/微信米大师/抖音），并支持 `TX_PAYMENT_REVERSAL` 撤单干净回收对应权益且绝不扣损正常灵币 | `internal/player/payment_and_codex.go` + `POST /api/monetization/payment-reversal` + `-require-receipt` |
