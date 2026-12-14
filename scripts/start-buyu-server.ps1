@@ -4,7 +4,9 @@ param(
     [string]$WsAddr = ":19101",
     [string]$PublicHost = "127.0.0.1",
     [switch]$WsTls,
-    [string]$PlatformUrl = ""
+    [string]$PlatformUrl = "",
+    # Local dev by default; pass -Production with env BUYU_TICKET_SECRET / BUYU_INTERNAL_KEY set for real deployments.
+    [switch]$Production
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +51,7 @@ if ($tcpRes.Fallback -or $wsRes.Fallback) {
 $args = @("run", "./cmd/buyu_fishing", "-http", $HttpAddr, "-tcp", $TcpAddr, "-ws", $WsAddr, "-host", $PublicHost)
 if ($WsTls) { $args += "-ws-tls" }
 if ($PlatformUrl) { $args += @("-platform-url", $PlatformUrl) }
+if (-not $Production) { $args += "-dev" }
 
 Write-Host "==> Starting standalone buyu-fishing-server (HTTP=$HttpAddr, TCP=$TcpAddr, WS=$WsAddr)..." -ForegroundColor Cyan
 Push-Location $srvDir

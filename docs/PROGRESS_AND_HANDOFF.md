@@ -26,6 +26,7 @@ cd buyu-fishing-server
 go test -v ./...
 
 # 一键启动独立战斗服（HTTP :8081 / Native TCP :19100 / WebSocket :19101/ws；若 Windows Hyper-V 保留默认端口会自动避让并由 HTTP 动态下发端口）
+# 默认以 -dev 本地模式启动；生产部署加 -Production 并先设置 BUYU_TICKET_SECRET / BUYU_INTERNAL_KEY 环境变量（缺失即拒绝启动，见 buyu-fishing-server/README.md）
 cd ..
 .\scripts\start-buyu-server.ps1
 
