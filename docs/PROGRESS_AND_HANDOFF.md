@@ -11,13 +11,17 @@
 - **Python 3.10+ + Pillow**（用于 `scripts/sync-art-database.py` 资产目录合库）
 - **protoc + protoc-gen-go**（仅修改 `fishing.proto` 时需要）
 
-### 2. 拉取主控仓与全部 4 个 Submodule
+### 2. 拉取主控仓与全部 4 个 Submodule（含 `buyu-image` 全部 2,140 个 Git LFS 资产）
 ```powershell
-git clone --recurse-submodules https://github.com/lhl-java/buyu.git
+git lfs install
+git clone https://github.com/lhl-java/buyu.git
 cd buyu
-git lfs pull
+# 推荐：一键同步全部 4 个子模块、配置 buyu-server upstream 并拉取全部 Git LFS 实图与字体
+.\scripts\init-workspace.ps1
 ```
-> 若仅需开发服务端、无需立即下载大美术源图，也可运行 `.\scripts\init-workspace.ps1`。
+> 若已使用 `git clone --recurse-submodules https://github.com/lhl-java/buyu.git` 克隆，请务必再执行 `git submodule foreach --recursive git lfs pull`（根目录直接执行 `git lfs pull` 不会拉取子模块 `buyu-image` 里的 LFS 美术与字体）。
+> 若仅需开发服务端、无需立即下载设计源图，可运行 `.\scripts\init-workspace.ps1 -RuntimeArtOnly`。
+> 提示：若新机推送多账号 GitHub 仓库，请先用 `gh auth login` 登录 `lhl-java` 并确保 `gh auth switch -u lhl-java`。
 
 ### 3. 一键启动独立多人捕鱼战斗服 & 联调测试
 ```powershell
@@ -35,10 +39,17 @@ cd ..
 
 # 本地多开联机（先在 Unity 菜单执行 Buyu -> Build -> Build Windows 64-bit Standalone Client 生成 dist/win64/BuyuClient.exe）
 .\scripts\launch-3-clients.bat
+# 本地 WebGL 测试（先在 Unity 菜单执行 Buyu -> Build -> Build WebGL Client 生成 dist/webgl 与 dist/cdn/BuyuArt）
+python .\scripts\serve-webgl-local.py --port 8088
 ```
 
-### 4. 配置本机多 Key OpenAI 生图脚本（仅在需要 AI 补图时，不入仓）
-将加密密钥库放在本机仓外目录 `%LOCALAPPDATA%\DaoGameImageApi\`，通过 `Manage-Keys.ps1 -Action Set -Slot <N> -Label "<label>"` 写入并用 `-Action Check` 验证（默认锁定 `gpt-image-2.6-sunburst` + `quality: "max"`）。**严禁将任何明文 Key 写入 Git 仓库。**
+> **字体与运行时美术说明**：`buyu-client/Assets/Resources/Buyu/Fonts/` 与 `Assets/StreamingAssets/BuyuArt/` 均为 `.gitignore` 忽略目录，源文件统一保存在 `buyu-image/buyu-image/assets/`（Git LFS）。Unity Editor 下通过 UPM 相对路径 `file:../../buyu-image/buyu-image/assets` 直读；打 PC/移动/WebGL 包时由菜单 `Buyu -> Build Prep` / `Buyu -> Build` 自动从 `buyu-image` 拷贝生成。
+
+### 4. 配置两级 AI 生图脚本（仅在需要 AI 补图时，严禁明文 Key 进仓）
+随仓已内置零密钥跨平台脚本 `./tools/Invoke-ImageApi.ps1` 与 `./tools/Manage-Keys.ps1`（默认锁定 `gpt-image-2.6-sunburst` + `quality: "max"`，自动两级兜底）：
+- **方式 A（第一顺位：OpenAI API Key）**：在 Windows 上运行 `.\tools\Manage-Keys.ps1 -Action Set -Slot 1 -Label "<label>"` 加密写入本机仓外 `%LOCALAPPDATA%\DaoGameImageApi\keys.dpapi.json` 并用 `-Action Check` 验证，或跨平台设置 `$env:OPENAI_API_KEY`。
+- **方式 B（第二顺位：本机 Codex 账号自动接管）**：若未配 API Key 或额度耗尽，只需在本机执行一次 `codex login`，脚本会自动调用本机 `codex exec` 生成并校验 PNG + `.generation.json` 回执。
+- **严禁将任何明文 Key 写入 Git 仓库。**
 
 ### 5. 零冲突同步上游平台服修复（`xuanming-server-mmo`）
 ```powershell
@@ -50,13 +61,13 @@ cd ..
 
 ## 二、当前已完成功能与资产总览
 
-### 1. 仓库拓扑与 LFS 瘦身
-- `lhl-java/buyu`：总控父仓，统一锁定 4 个 submodule 及跨端工具脚本。
-- `lhl-java/buyu-image`：Git LFS 瘦身完成，设计源图（`designs/`）与正式运行时（`assets/`）彻底分离。
-- `lhl-java/buyu-server`：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（已零冲突快进至上游最新 `17f9be5c`，累计无冲突跟进 8 个上游修复提交）。
-- `lhl-java/buyu-fishing-server`：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口 + 良心商业化（`combat_bonus == 0` 硬校验、8 折组合包、好友赠礼、CORS 预检、`JsonUtility` 扁平数组）+ 公平晋级大奖赛（5 组集成测试 + 真实二进制 E2E 全部通过）。
-- `lhl-java/buyu-client`：Unity `7000.0.0a22` + URP `17.7.0`（`Assets/Settings/BuyuURPAsset.asset` + `UniversalAdditionalCameraData`）跨全平台客户端，**3 大运行时底座 + `IPlatformService` 平台适配层**，支持多开 CLI 账号参数（`-buyu-uid`/`-buyu-name`/`-buyu-portrait`/`-buyu-server`/`-buyu-mute`）与后台不暂停（`runInBackground=true`），场景构建期自动挂载 UGUI `EventSystem` 与手柄焦点导航，覆盖 PC（Steam/Steam Deck/WeGame/Epic/TapTap PC/itch.io）、原生移动端（Android/iOS/鸿蒙 + ASTC）、国内全小游戏（微信 `wx`/抖音 `tt`/快手 `ks`/QQ/B站/支付宝/快游戏）与海外网页小游戏（Discord Activities/YouTube Playables/Poki/CrazyGames/Telegram Mini Apps），并预留 Switch/PS5/Xbox 手柄输入。
-- 完整架构与良心商业化设计规范见 `docs/FAIR_MONETIZATION_AND_ARCHITECTURE.md`。
+### 1. 仓库拓扑与当前锁定提交（2026-12-27 换机前全量核验）
+- `lhl-java/buyu`（`main`）：总控父仓，统一锁定 4 个 submodule、文档与跨端脚本。
+- `lhl-java/buyu-image`（`28cbc5f`）：Git LFS 瘦身完成（**2,140 个 LFS 资产含字体已全部推至远端**），设计源图（`designs/`）与正式运行时（`assets/`）彻底分离；含 1:1 `table-hud-v2` 渔桌 HUD/弹窗/大厅卡壳、`LXGWWenKaiLite` 字体与 90 分美术品质门禁。
+- `lhl-java/buyu-server`（`921f7e89c`）：`luyuan-cpp/xuanming-server-mmo` 纯净 Fork（零冲突跟进上游最新；23 个 C++ `third_party/*` 子模块默认不初始化，独立捕鱼服完全不依赖）。
+- `lhl-java/buyu-fishing-server`（`450284f`）：完全独立的 Go 1.24 多人实时捕鱼战斗服 + 局外接口 + `XuanmingHTTPBridge` 平台解耦接口 + 良心商业化（`combat_bonus == 0` 硬校验、永久禁付费抽卡/盲盒）+ 公平晋级大奖赛 + 五维审计优化（`19fce1d`）+ P0 安全与经济漏洞收口（`450284f`：Session Token 鉴权、生产 fail-closed 环境变量强校验、支付收据防重放、钱包与高倍技能/RTP 漏洞封堵）。
+- `lhl-java/buyu-client`（`6282131`）：Unity `7000.0.0a22 (dbac4d68c4de)` + URP `17.7.0` 跨全平台客户端，已完成五维审计优化（`1f79339`）、全接口服务端 Session Token 透传（`0d39440`）与 WebGL 依赖/查询参数鉴权隔离及构建配置修复（`6282131`），覆盖 PC、原生移动端、国内小游戏与海外网页小游戏，并预留主机手柄焦点导航。
+- 完整架构与良心商业化设计规范见 `docs/FAIR_MONETIZATION_AND_ARCHITECTURE.md`，五维审计详情见 `docs/FIVE_DIMENSION_AUDIT_AND_OPTIMIZATION_PLAN.md`。
 
 ### 2. 已全量接入的运行时美术资产（`1,100` 张独立 PNG / `1,014` 静态资产 / `98` 套动画，零缺失）
 - 基础套件（924 PNG / 89 动画）：31 屏完整 UI、4 大海域、36 规范鱼种、6 炮、6 技能、3 海域 Boss、道童动画。
@@ -84,4 +95,21 @@ cd ..
   - 完整收口 `rotation_v4` 服务端与客户端局内交互：客户端新增顶部轻量奇趣 HUD 条（`BuyuRotationHudBar`，实时展示万炮同源暗投倒计时、阴阳潮汐 30 秒翻倍倒计时、灵鲤护航血条波次、三界灵脉阵营比分条，并在 60 秒渔王竞速开启时自动错位零遮挡）与「万炮同源」10 秒暗投选炮+急律仙法弹窗（`BuyuCloneVoteModal`，直连 `FishingCloneVoteRequest`）；
   - 完整打通好友一键开黑闭环：支持创建不出现在公共列表、不自动拼路人的「好友私密桌」（`private_room` + 可选 `allow_bots`）；WebGL / 微信/抖音小游戏（`BuyuPlatformBridge.jslib`）与桌面端支持 `?room_id=XXXX` / `query.room_id` / `-room=` 启动直达入桌；支持房主/轻享卡/支持者 DLC 在桌内右侧一键实时切换全桌共享主题（`POST /api/fishing/room-theme` + `theme:*` 实时广播）；
   - 完成上线前商业化工程与图鉴收集收口：接入统一平台支付票据核验接口（`-require-receipt` 生产严格模式开关）+ `client_request_id` 幂等防双扣账本 + `POST /api/monetization/payment-reversal` 撤单无损回收接口；36 种灵鱼图鉴新增 12/24/36 种免费 0 数值收集外观里程碑（`POST /api/encyclopedia/milestone`）；
-  - 服务端 **8 组全链路 Go 集成测试全部通过**，客户端与服务端 **187 处图标资源 ID 零缺失**，`BuyuClient`（0 警告 0 错误）与 `BuyuClient.Editor`（0 错误）均编译通过，并已在 **Unity 7000.0.0a22 真机 PlayMode 下完成 10 屏逐图视觉复检（`BuyuUiVisualAudit.Run` 零异常、16:9 与 21:9 零遮挡）**。
+  - 服务端全链路 Go 集成测试全部通过，客户端与服务端 **187 处图标资源 ID 零缺失**，`BuyuClient`（0 警告 0 错误）与 `BuyuClient.Editor`（0 错误）均编译通过，并已在 **Unity 7000.0.0a22 真机 PlayMode 下完成 10 屏逐图视觉复检（`BuyuUiVisualAudit.Run` 零异常、16:9 与 21:9 零遮挡）**。
+
+---
+
+## 三、新电脑接续重点（下一步待推进项）
+
+1. **90 分成品品质门禁打磨（见 `AGENTS.md` §2.5）**：
+   - UI / 场景 / 动作手感 / 数值仿真四大门禁逐项落地（如补齐实机截屏与靶图对照、Python 5,000–10,000 局蒙特卡洛数值仿真报告落盘 `docs/`、4 段动作与 `AudioMixer` 总线核验）。
+2. **五维审计 P2 规划项（见 `docs/FIVE_DIMENSION_AUDIT_AND_OPTIMIZATION_PLAN.md`）**：
+   - 离线大图集 / Addressables `SpriteAtlas` 分包 + WebGL Gzip/Brotli 压缩优化首包与 Draw Call；
+   - 高频 HUD/飘字升级 TextMeshPro SDF（去除动态读数 `bestFit`）；
+   - 海面轻量水波 Shader 与实体 `AudioMixer` 资产（BGM/SFX/UI/Boss 闪避 Ducking）；
+   - 旧版 `InputManager` 升级至 Unity Input System（ActionMap + 手柄自动切换）；
+   - 普通鱼基础 `BaseRate` 平衡补丁（依据 `TestBalanceSpeciesRTPAudit` 与蒙特卡洛仿真结果调优叠加 RTP）。
+3. **本机外置依赖（新电脑按需配置，不入 Git）**：
+   - 38 仓 GameDev Agent Skills：从 `https://github.com/luyuan-cpp/gamedev-agent-skills-list` 安装到 `~/.agents/skills` / `~/.gemini/config/skills` 等；
+   - AI 生图凭证：`.\tools\Manage-Keys.ps1` 配置 OpenAI Key 或执行 `codex login`；
+   - 仅本地生成物（已 `.gitignore`，不入仓）：`dist/`（Win64/WebGL 构建包与 CDN 导出目录）、`logs/`、`buyu-fishing-server/data/`（本地测试玩家存档）。

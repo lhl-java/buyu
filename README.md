@@ -7,7 +7,7 @@
 ```text
 buyu/                        # 父仓库：版本快照、联调编排、脚本工具
 ├── buyu-image/              # submodule -> ../buyu-image.git (Git LFS 美术与 UI 资产，pack 仅 8 MiB)
-├── buyu-client/             # submodule -> ../buyu-client.git (Unity 6000.6.0f1：PC + Android + iOS + WebGL + 微信小游戏)
+├── buyu-client/             # submodule -> ../buyu-client.git (Unity 7000.0.0a22：PC + Android + iOS + WebGL + 微信小游戏)
 ├── buyu-fishing-server/     # submodule -> ../buyu-fishing-server.git (完全独立的多人捕鱼战斗服，不依赖 xuanming 的 battle/scene)
 ├── buyu-server/             # submodule -> ../buyu-server.git (纯净上游 xuanming-server-mmo Fork：仅平台大厅/账号/社交/账本底座)
 ├── docs/
