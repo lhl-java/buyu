@@ -21,6 +21,7 @@ EXTRA_CATALOGS = [
     IMG_ROOT / "assets" / "runtime-catalog.tournament-v1.json",
     IMG_ROOT / "assets" / "runtime-catalog.table-hud-v2.json",
     IMG_ROOT / "assets" / "runtime-catalog.ui-fidelity-v3.json",
+    IMG_ROOT / "assets" / "runtime-catalog.ui-fidelity-v4.json",
 ]
 OUT_DB_PATH = ROOT / "buyu-client" / "Assets" / "Resources" / "Buyu" / "art-database.json"
 
@@ -180,7 +181,12 @@ def main():
     v3_layout_src = IMG_ROOT / "assets" / "ui" / "ui-fidelity-v3" / "layout.json"
     if v3_layout_src.is_file():
         (OUT_DB_PATH.parent / "ui-fidelity-v3-layout.json").write_text(
-            v3_layout_src.read_text(encoding="utf-8"), encoding="utf-8"
+            v3_layout_src.read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
+        )
+    v4_layout_src = IMG_ROOT / "assets" / "ui" / "ui-fidelity-v4" / "layout.json"
+    if v4_layout_src.is_file():
+        (OUT_DB_PATH.parent / "ui-fidelity-v4-layout.json").write_text(
+            v4_layout_src.read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
         )
 
     # Verify every single file exists on disk
