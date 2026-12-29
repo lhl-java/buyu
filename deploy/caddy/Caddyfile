@@ -1,0 +1,34 @@
+# Production Caddyfile with automatic TLS, WSS battle proxy, and WebGL/CDN hosting
+buyu.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	@ws path /ws*
+	reverse_proxy @ws 127.0.0.1:19101 {
+		flush_interval -1
+		transport http {
+			read_timeout 120s
+			write_timeout 60s
+		}
+	}
+
+	@api path /api/* /healthz
+	reverse_proxy @api 127.0.0.1:8081
+
+	handle_path /BuyuArt/* {
+		root * /var/www/buyu/cdn/BuyuArt
+		header Access-Control-Allow-Origin "*"
+		header Cache-Control "public, max-age=2592000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /var/www/buyu/webgl
+		file_server
+	}
+}

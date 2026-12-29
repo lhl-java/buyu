@@ -1,0 +1,18 @@
+[Unit]
+Description=Buyu Independent Multiplayer Fishing Server (灵海仙渔)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=buyu
+Group=buyu
+WorkingDirectory=/opt/buyu/buyu-fishing-server
+EnvironmentFile=/opt/buyu/deploy/.env.production
+ExecStart=/opt/buyu/buyu-fishing-server/buyu_fishing -http=:8081 -tcp=:19100 -ws=:19101 -ws-tls=true -save=/var/lib/buyu/players.json -require-receipt=true
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

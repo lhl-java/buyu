@@ -1,0 +1,33 @@
+version: "3.9"
+services:
+  buyu-fishing-server:
+    build:
+      context: ../buyu-fishing-server
+      dockerfile: Dockerfile
+    container_name: buyu-fishing-server
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    command:
+      - "-http=:8081"
+      - "-tcp=:19100"
+      - "-ws=:19101"
+      - "-host=${PUBLIC_HOST:-buyu.example.com}"
+      - "-ws-tls=true"
+      - "-save=/data/players.json"
+      - "-require-receipt=true"
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "19100:19100"
+      - "127.0.0.1:19101:19101"
+    volumes:
+      - buyu_data:/data
+      - ../buyu-fishing-server/config:/app/config:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  buyu_data:

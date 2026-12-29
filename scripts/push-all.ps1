@@ -3,9 +3,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$env:GCM_INTERACTIVE = 'never'
+$env:GIT_TERMINAL_PROMPT = '0'
 $root = Split-Path -Parent $PSScriptRoot
 
 $gitArgs = @(
+    "-c", "credential.username=lhl-java",
     "-c", "http.version=HTTP/1.1",
     "-c", "lfs.activitytimeout=45",
     "-c", "lfs.concurrenttransfers=8"
