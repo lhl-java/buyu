@@ -23,6 +23,7 @@ EXTRA_CATALOGS = [
     IMG_ROOT / "assets" / "runtime-catalog.ui-fidelity-v3.json",
     IMG_ROOT / "assets" / "runtime-catalog.ui-fidelity-v4.json",
     IMG_ROOT / "assets" / "runtime-catalog.gameplay-v5.json",
+    IMG_ROOT / "assets" / "runtime-catalog.ui-fidelity-v6.json",
 ]
 OUT_DB_PATH = ROOT / "buyu-client" / "Assets" / "Resources" / "Buyu" / "art-database.json"
 
