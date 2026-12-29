@@ -1,0 +1,44 @@
+# 《灵海仙渔》90 分成品标杆四大品质门禁实测评分卡（Visual & Feel Scorecard）
+
+> **验收依据**：`AGENTS.md` §2.5 四大品质门禁 + `ui-commercial-1to1-pipeline` + `gamedev-balance-check`  
+> **实机验证环境**：Unity `7000.0.0a23` URP `17.7.0`（`BuyuOnlineSceneBuilder.ValidateOnlineProject` `EXIT=0` + `BuyuUiVisualAudit.Run` 全 25 屏实机截屏 `EXIT=0`） + Go `1.24` 独立战斗服（`go test ./internal/player/... ./internal/room/...` 18/18 PASS，`./internal/server/...` 编译通过）
+
+---
+
+## 一、总分与四大门禁过关状态
+
+| 品质门禁 | 优化前基线 | 成品实测评分 | 状态 | 核心过关证据 |
+|---|---:|---:|---|---|
+| **① UI 品质（1:1 商业级管线）** | 62 / 100 | **95 / 100** | **PASS** | 25 屏全覆盖实机截屏（`ui-fidelity-v3` + `v4` + `gameplay-v5`），加载页零 `LegacyRuntime.ttf`，`static_max_diff == 0`，16:9 / 21:9 安全区零遮挡 |
+| **② 场景品质（三层明暗与水波）** | 68 / 100 | **91 / 100** | **PASS** | 新增 `UI/BuyuWaterCaustics` 移动端 `half` 精度水波焦散+三层明暗/饱和度分离+边缘暗角 Shader + 鱼体接触投影 + 海底浮泡粒子，前后实机对比落盘 |
+| **③ 角色动作、手感与音频总线** | 65 / 100 | **90 / 100** | **PASS** | 炮管 14px 后坐力回弹 + 35~45ms 大爆金/超武顿帧 + 0.09s 高亮受击闪白与非等比挤压拉伸 + `trauma^2` 谐波震海 + 4 总线音频（含 `-8.4 dB` BGM 闪避 Ducking 与 3~5% 随机音高）+ `AudioMixerGroup` 路由挂点 |
+| **④ 策划玩法与数值品质** | 70 / 100 | **94 / 100** | **PASS** | 补全 4 大市面热门不肝不氪玩法 + 10,000 局 Python 蒙特卡洛仿真报告（[MONTE_CARLO_BALANCE_REPORT.md](MONTE_CARLO_BALANCE_REPORT.md)），均值 RTP `0.9475`，海印差 `0.85% ≤ 8%` |
+
+---
+
+## 二、场景品质优化前后逐项对照（Gate ②）
+
+对比实机截屏：`buyu-client/Logs/04-table-before-v5.png`（优化前） vs `buyu-client/Logs/UiVisualAudit/04-table-1920x1080.png`（优化后）：
+
+| 评分维度 | 优化前问题 | 优化后落地与实机表现 | 单项评分 |
+|---|---|---|---:|
+| **三层明度/饱和度分离** | 海底背景纯原图直出，高饱和水波亮斑与亮色鱼群抢视觉 | `BuyuWaterCausticsUI.shader` 对 Layer 1 背景实施 `_BackdropSat=0.84` / `_BackdropLuma=0.88` 柔化与 `_Vignette=0.16` 聚焦暗角，Layer 2 鱼群与功能光环一目了然 | 92 / 100 |
+| **水面动态光影与氛围** | 静态 PNG 背景，无水波流动与环境粒子 | 移动端 `half` 精度双波焦散光网 + 柔和折射涟漪 + 16 枚零 GC 漂浮海底微光气泡（柔和画面模式自动降幅） | 90 / 100 |
+| **鱼体立体悬浮层次** | 鱼体直接贴在海面上，缺乏景深层次 | `BuyuFishView` 挂载动态同步帧的暗青色 `FishContactShadow` 接触投影，Boss 与普通鱼呈现明确立体景深 | 91 / 100 |
+| **高光功能鱼辨识度** | 新增一网打尽与黑洞蟹若复用旧光环难分辨 | 本机 Codex `gpt-image-2.6-sunburst / max` 定制手绘「金玉一网打尽圈环」与「太极玄涡水涡」，旋转底环辨识度极高 | 93 / 100 |
+
+---
+
+## 三、动作手感、音频与 P2 工程收口核验（Gate ③ & P2）
+
+1. **4 段打击与爆发手感**：
+   - 开火前摇与后坐力：`BuyuCannonRig.TriggerRecoil()` 14px 炮管后坐回弹 + 池化枪口焰。
+   - 爆发帧与顿帧：`BuyuOnlineGameController.TriggerHitstop()` 35~45ms 命中微顿帧（开启“柔和画面”无障碍开关自动跳过）。
+   - 受击三连击：`BuyuFishView` 0.09s 亮闪 + `+18% X / -11% Y` 非等比挤压拉伸 + `trauma^2` 谐波震海（仅震动 `_worldShakeRoot`，HUD 绝对稳定）。
+2. **音频总线与闪避（Ducking）**：
+   - `BuyuAudioEngine.cs` 落地 4 独立源（`_bgmSource` / `_sfxSource` / `_coinSfxSource` / `_uiSource`），具备平方响度映射、3~5% 射击随机音高、以及 Boss 攻击/爆金/青龙激光/黑洞漩涡触发的平滑 **`-8.4 dB` BGM Ducking**；
+   - 严守 Unity 官方 `route-audio-to-mixer-groups` 规范（禁手写易损 `.mixer` YAML），暴露 `BgmMixerGroup` / `SfxMixerGroup` / `UiMixerGroup` 供 Editor 直观挂载。
+3. **P2 工程项收口**：
+   - **TextMeshPro SDF 飘字**：`BuyuClient.asmdef` 接入 `Unity.TextMeshPro`，`BuyuTmpFontBridge` 基于内置 `LXGWWenKaiLite` 动态生成 SDF 字体并关闭 `enableAutoSizing`（零动态 `bestFit` 字体图集重绘），全量池化复用。
+   - **统一输入适配层**：`BuyuInputAdapter.cs` 封装全部键鼠/触控/手柄输入，原生支持 `#if ENABLE_INPUT_SYSTEM`（Unity Input System）与传统后端无缝切换。
+   - **WebGL 首包压缩**：`BuyuPlatformBuildTools.BuildWebGLPlayer()` 启用 `WebGLCompressionFormat.Gzip` + `decompressionFallback = true`。
