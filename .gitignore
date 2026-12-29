@@ -4,6 +4,7 @@
 logs/
 tmp/
 dist/
+backups/
 *.tmp
 *.log
 .DS_Store

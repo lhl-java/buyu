@@ -38,6 +38,33 @@ foreach ($refPath in $Reference) {
     $resolvedRefs += (Resolve-Path $refPath).Path
 }
 
+function Format-RepoRelativePath([string]$TargetPath, [string]$AnchorDir) {
+    if ([string]::IsNullOrWhiteSpace($TargetPath)) { return '' }
+    $norm = [System.IO.Path]::GetFullPath($TargetPath).Replace('\', '/')
+    $idx = $norm.ToLowerInvariant().IndexOf('/buyu-image/buyu-image/')
+    if ($idx -ge 0) {
+        return $norm.Substring($idx + '/buyu-image/buyu-image/'.Length)
+    }
+    $rootNorm = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).Replace('\', '/').TrimEnd('/') + '/'
+    if ($norm.ToLowerInvariant().StartsWith($rootNorm.ToLowerInvariant())) {
+        return $norm.Substring($rootNorm.Length)
+    }
+    return [System.IO.Path]::GetFileName($norm)
+}
+
+function Get-PngDimensionsString([string]$PngPath) {
+    try {
+        $bytes = New-Object byte[] 24
+        $fs = [System.IO.File]::OpenRead($PngPath)
+        try {
+            if ($fs.Read($bytes, 0, 24) -lt 24) { return '' }
+            $w = ([int]$bytes[16] -shl 24) -bor ([int]$bytes[17] -shl 16) -bor ([int]$bytes[18] -shl 8) -bor [int]$bytes[19]
+            $h = ([int]$bytes[20] -shl 24) -bor ([int]$bytes[21] -shl 16) -bor ([int]$bytes[22] -shl 8) -bor [int]$bytes[23]
+            return "${w}x${h}"
+        } finally { $fs.Dispose() }
+    } catch { return '' }
+}
+
 function Test-ValidPngFile([string]$Path) {
     if (-not (Test-Path $Path)) { return $false }
     $fi = Get-Item $Path
@@ -309,26 +336,24 @@ $fullOutput
                 if ($codexExit -eq 0 -and $writtenFresh) {
                     $fi = Get-Item $fullOutput
                     $sha = (Get-FileHash -Algorithm SHA256 -Path $fullOutput).Hash.ToLowerInvariant()
+                    $relRefs = @($resolvedRefs | ForEach-Object { Format-RepoRelativePath $_ $outDir })
+                    $relOut = Format-RepoRelativePath $fullOutput $outDir
+                    $actSize = Get-PngDimensionsString $fullOutput
                     $meta = [ordered]@{
                         ok = $true
                         used_openai_api_key = $false
                         used_local_codex = $true
                         route = 'local_codex_cli'
-                        codex_exe = $codexExe
-                        codex_login = $loginOut
-                        codex_model = $codexModel
-                        codex_reasoning_effort = $codexEffort
                         model_requested = $Model
                         quality_requested = $Quality
                         size_requested = $Size
+                        actual_size = if ($actSize) { $actSize } else { $Size }
                         background_requested = $Background
-                        references = $resolvedRefs
-                        output_path = $fullOutput
+                        references = $relRefs
+                        output_path = $relOut
                         sha256 = $sha
                         bytes = $fi.Length
                         created_utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-                        api_attempts = $attempts
-                        codex_summary = $lastMsg.Substring(0, [Math]::Min(400, $lastMsg.Length))
                     }
                     $meta | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 -Path ($fullOutput + '.generation.json')
                     $meta | ConvertTo-Json -Depth 6
