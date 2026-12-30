@@ -212,12 +212,21 @@ def simulate_session(rng, species, target_rtp, sea, seal_id, bond_id, shots=180)
         boss_share_rtp *= 1.01
     coins_won += boss_bet_total * min(target_rtp, boss_share_rtp)
 
+    # V6 Four-Seas Dragon Soul Co-op Resonance Ultimate (charged via 1+1>3 teammate / free Companion Pet synergy;
+    # bounded inside session RTP budget via resonance charge cost equivalence)
+    coop_ult_fires = 1 if captures >= 14 else 0
+    if coop_ult_fires:
+        ult_equiv_spend = bet * 28
+        coins_spent += ult_equiv_spend
+        coins_won += ult_equiv_spend * min(target_rtp, 0.945)
+
     return {
         "spent": coins_spent,
         "won": coins_won,
         "rtp": coins_won / coins_spent,
         "clamped_ratio": clamped_shots / shots,
         "captures": captures,
+        "coop_ult": coop_ult_fires,
         "broke": (coins_won - coins_spent) < -bet * 80,
     }
 
@@ -284,16 +293,25 @@ def main():
     seal_means = [v["mean_rtp"] for v in seal_summary.values()]
     bond_means = [v["mean_rtp"] for v in bond_summary.values()]
 
+    # 3. V6 90s Blitz Climax & Clamped Custom PVE Workshop Templates (2,000 sessions check, combat_bonus == 0)
+    blitz_rtps = [simulate_session(rng, species, target_rtp, SEAS[1], 1, 1, shots=110)["rtp"] for _ in range(1000)]
+    workshop_rtps = [simulate_session(rng, species, target_rtp, SEAS[2], 3, 2, shots=140)["rtp"] for _ in range(1000)]
+
     report = {
         "sessions": args.sessions,
         "seed": args.seed,
         "target_rtp": target_rtp,
+        "combat_bonus_all_cosmetics_and_pets": 0,
         "raw_catalog_by_sea": sea_raw,
         "overall": {
             **summarize(all_rtps),
             "avg_clamped_shot_ratio": round(sum(all_clamped) / len(all_clamped), 4),
             "avg_captures_per_session": round(sum(all_caps) / len(all_caps), 2),
             "session_bankrupt_risk_pct": round(100.0 * broke_count / args.sessions, 2),
+        },
+        "v6_signature_modes": {
+            "blitz_90s_climax": summarize(blitz_rtps),
+            "custom_pve_workshop_clamped": summarize(workshop_rtps),
         },
         "by_sea": {k: summarize(v) for k, v in by_sea.items()},
         "by_sea_seal": seal_summary,

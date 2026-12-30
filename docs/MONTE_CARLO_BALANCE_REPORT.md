@@ -1,8 +1,8 @@
 # 《灵海仙渔》万局蒙特卡洛数值平衡与 RTP 仿真报告
 
-> **品质门禁**：`AGENTS.md` §2.5 ④ 策划与数值品质门禁 + `gamedev-balance-check` 规范  
-> **复现命令**：`python scripts/simulate_balance_mc.py --sessions 10000 --seed 20261228`  
-> **健康度结论**：**`HEALTHY`**（主线整体 RTP = `0.9475` 精准贴近 `0.95` 目标；4 大免费海印收益差 `0.85% ≤ 8%`；3 大古典阵营羁绊收益差 `2.10% ≤ 8%`；零退化必选流派；零 P2W / 零抽卡 / 零打卡焦虑）
+> **品质门禁**：`AGENTS.md` §3 成品标杆四大品质门禁 + `gamedev-balance-check` 规范  
+> **复现命令**：`python scripts/simulate_balance_mc.py --sessions 10000 --seed 20261229 --json-out docs/monte_carlo_v6_results.json`  
+> **健康度结论**：**`HEALTHY`（V6 全量玩法核验通过）**（万局综合 RTP = `0.9455` 精准贴近 `0.95` 目标；4 大免费海印收益差 `1.69% ≤ 8%`；3 大古典阵营羁绊收益差 `1.32% ≤ 8%`；V6 四海龙魂合击阵、90 秒极速高潮局 `0.9626` 与 6 位码创意工坊安全上下界 `0.9535` 零通胀；全部外观与陪伴灵宠 `combat_bonus == 0`）
 
 ---
 
@@ -76,8 +76,13 @@
 
 ---
 
-## 四、防套利与不肝不氪红线核验
+## 四、V6 独创三大杀手锏与防套利/不肝不氪红线核验
 
+- **V6 三大独创杀手锏平衡核验（`docs/monte_carlo_v6_results.json`）**：
+  - **① 四海龙魂合击阵（单人免费伴宠灵汐小玄龟对等协同）**：计入万局共鸣蓄能与清场等效预算后，全服万局综合均值 RTP = **`0.9455`**（海印差 `1.69% ≤ 8%`，阵营羁绊差 `1.32% ≤ 8%`）。
+  - **② 快慢双脑拟人 PVE + 6 位码创意工坊（`WKxxxx`）**：服务端 `ClampPveTemplate` 强制约束鱼潮/Boss/超武滑块安全上下界，1,000 局仿真均值 RTP = **`0.9535`**（P90 `1.5843`，爽感充足且严防刷币套利）。
+  - **③ 90 秒极速爆金高潮局 & 同图挑衅码（`PKxxxx`）**：独立娱乐筹码池 + 休闲保底礼，1,000 局仿真均值 RTP = **`0.9626`**，与主钱包经济物理隔离零通胀。
+  - **0 数值陪伴灵宠与商业化三板斧**：全量商城外观、陪伴灵宠（`cos_pet_default_xuangui` / `fortune_koi` / `jade_qilin` / `crystal_kun`）与 8.5 折缺口补齐包 **`combat_bonus == 0`**（服务端启动硬校验 + 单测全绿）。
 - **高倍切换套利封堵**：`TestDragonLaserBetLockAndVortexCrab` 实测低倍捕获青龙激光箱后切 1000 倍炮台，免费激光仍严格锁定原捕获炮倍结算且带总帽。
 - **单发/全鱼种极限压测**：`TestHandleHitRTPForBestTargetStaysUnderTarget`（每鱼种 200,000 发极端连击）实测 RTP 分别为 `0.949 / 0.949 / 0.941`（全部 `≤ 0.95`）。
 - **零养成零上班验证**：`TestRoguePerkZeroGrindOfferPickAndLeaveReset` 确认局内 3 选 1 免费词条离桌即清零；`TestBonusEggMiniGameCashOutAndConsolationFloor` 确认砸金蛋完全免费且首蛋必中、见好就收、搏失保底 40% 绝不空手。

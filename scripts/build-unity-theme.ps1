@@ -35,19 +35,21 @@ $logFile = Join-Path $logDir "build-${Target}-${GameTheme}-${Orientation}.log"
 
 Write-Host "==> Building Buyu ($Target | -GameTheme $GameTheme | -Orientation $Orientation) via $UnityExe ..." -ForegroundColor Cyan
 
-& $UnityExe `
-    -batchmode `
-    -quit `
-    -projectPath $projectDir `
-    -executeMethod BuyuClient.Editor.BuyuPlatformBuildTools.BuildFromCommandLine `
-    -GameTheme $GameTheme `
-    -Orientation $Orientation `
-    -BuildTargetName $Target `
-    -logFile $logFile
+$unityArgs = @(
+    "-batchmode",
+    "-quit",
+    "-projectPath", $projectDir,
+    "-executeMethod", "BuyuClient.Editor.BuyuPlatformBuildTools.BuildFromCommandLine",
+    "-GameTheme", $GameTheme,
+    "-Orientation", $Orientation,
+    "-BuildTargetName", $Target,
+    "-logFile", $logFile
+)
+$proc = Start-Process -FilePath $UnityExe -ArgumentList $unityArgs -Wait -PassThru -NoNewWindow
 
-if ($LASTEXITCODE -ne 0) {
+if ($proc.ExitCode -ne 0) {
     $tail = if (Test-Path $logFile) { (Get-Content $logFile -Tail 40) -join "`n" } else { "No log" }
-    throw "Unity build exited with code $LASTEXITCODE.`n$tail"
+    throw "Unity build exited with code $($proc.ExitCode).`n$tail"
 }
 
 if ($Target -eq "WebGL") {

@@ -60,10 +60,19 @@ class BuyuWebGLHandler(SimpleHTTPRequestHandler):
 
 
 def main():
+    global WEBGL_DIR, CDN_ART_DIR
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
+    parser.add_argument("--theme", default="", help="Optional single-theme suffix: dao_q | coc_cartoon | native")
     args = parser.parse_args()
+
+    if args.theme:
+        WEBGL_DIR = ROOT / "dist" / f"webgl-{args.theme}"
+        CDN_ART_DIR = ROOT / "dist" / f"cdn-{args.theme}" / "BuyuArt"
+    elif not WEBGL_DIR.is_dir() and (ROOT / "dist" / "webgl-dao_q").is_dir():
+        WEBGL_DIR = ROOT / "dist" / "webgl-dao_q"
+        CDN_ART_DIR = ROOT / "dist" / "cdn-dao_q" / "BuyuArt"
 
     if not WEBGL_DIR.is_dir():
         raise SystemExit(f"Missing WebGL build directory: {WEBGL_DIR}")
