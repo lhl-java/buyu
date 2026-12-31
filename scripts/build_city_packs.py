@@ -56,6 +56,11 @@ def classify(path, config, fish):
     category, actor = parts[1:3]
     if path in BOOT_ART:
         return None  # Staged in Resources/Buyu/Boot. Never download these a second time.
+    # The default dao_q icon atlas is pinned in the WebGL player. Other themes
+    # share it via the registry's icon fallback. Keep every original in the CDN
+    # archive, but no consumer needs to download those PNGs a second time.
+    if config.get("packed_icons") and category in ("icons", "skills"):
+        return ("common", ("icon_sources",))
     if category == "themes":
         if actor == 'shared':
             return ('common', (0,))
@@ -139,6 +144,8 @@ def build(config, out, source=ROOT):
     url = urlsplit(config["cdn_base_url"])
     if config["cdn_base_url"] and (url.scheme != "https" or not url.hostname or url.username or url.query or url.fragment):
         raise ValueError("cdn_base_url must be empty or an HTTPS base URL")
+    if config.get("packed_icons") and default != "dao_q":
+        raise ValueError("only dao_q supplies a complete common icon atlas")
     fish = zones(config)
     db = json.loads((source / "buyu-client/Assets/Resources/Buyu/art-database.json").read_text("utf-8-sig"))
     rows = db["assets"] + [f for c in db["clips"] for f in c["frames"]]
@@ -184,7 +191,12 @@ def build(config, out, source=ROOT):
         sha = write_json(out / (pack_id + ".json"), dict(id=pack_id, blocks=blocks))
         features.append(dict(id=pack_id, feature=key, name=name, sha256=sha,
                              size=sum(b["size"] for b in blocks)))
-    city_sha = write_json(out / "city_pack_catalog.json", dict(cities=cities, features=features))
+    contents = dict(cities=cities, features=features)
+    if config.get("packed_icons"):
+        blocks = packs[default, "icon_sources"]
+        sha = write_json(out / "pack_icon_sources.json", dict(id="pack_icon_sources", blocks=blocks))
+        contents["icon_sources"] = dict(id="pack_icon_sources", sha256=sha, size=sum(b["size"] for b in blocks))
+    city_sha = write_json(out / "city_pack_catalog.json", contents)
     catalog = {k: v for k, v in config.items() if k != "cities"}
     catalog.update(themes=index, city_catalog_sha256=city_sha,
                    sea_species=[dict(sea=sea, indices=sorted(ids)) for sea, ids in fish.items()])

@@ -92,6 +92,12 @@ def verify(url, source=ROOT):
             available.update(downloaded[sha])
         return available
 
+    icons = {p for p in paths if p.startswith(("assets/icons/", "assets/skills/"))}
+    if cfg.get("packed_icons"):
+        assert boot["default_theme"] == "dao_q" and index["icon_sources"]["id"] == "pack_icon_sources"
+        assert read_pack(index["icon_sources"]) == icons
+    else:
+        assert "icon_sources" not in index
     for item in features:
         key = item["feature"]
         assert item["id"] == "pack_feature_" + key
@@ -112,6 +118,7 @@ def verify(url, source=ROOT):
         assert expected == available, (city["id"], expected ^ available)
         assert available.isdisjoint(BOOT_ART)
         if sea == 0:
+            assert available & icons == (set() if cfg.get("packed_icons") else icons)
             assert not available & animation_paths
             assert not any(p.startswith(("assets/illustrations/", "assets/ui/multiplayer-",
                                          "assets/animations/dao-child/idle/", "assets/fx/")) for p in available)

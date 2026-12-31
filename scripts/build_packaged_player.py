@@ -184,6 +184,8 @@ def main():
     (ROOT / "logs").mkdir(exist_ok=True)
     log = ROOT / "logs" / f"player-{args.target}-{config['default_theme']}-{config['orientation']}.log"
     with tempfile.TemporaryDirectory(prefix="player-", dir=ROOT / "tmp") as work:
+        if not args.playmode and args.target == "WebGL" and config["default_theme"] == "dao_q":
+            config["packed_icons"] = True
         client = stage(Path(work), config, args.practice)
         if args.playmode:
             smoke(Path(work), args.unity, config)
