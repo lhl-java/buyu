@@ -479,7 +479,7 @@ def write_per_ui_anchor_layouts(theme_key: str, portrait_modal_sz=(960, 1056)):
         "nodes": [
             {"nodeId": "Backdrop",          "anchorPreset": "StretchFull",  "anchorMin": [0.0, 0.0], "anchorMax": [1.0, 1.0], "pivot": [0.5, 0.5], "anchoredPos": [0, 0],      "sizeDelta": [0, 0],     "safeAreaScope": "StretchFull"},
             {"nodeId": "TopHeaderBar",      "anchorPreset": "TopCenter",    "anchorMin": [0.5, 1.0], "anchorMax": [0.5, 1.0], "pivot": [0.5, 1.0], "anchoredPos": [0, -18],    "sizeDelta": [980, 132], "safeAreaScope": "TopAndCapsule"},
-            {"nodeId": "TopLeftProfile",    "anchorPreset": "TopLeft",      "anchorMin": [0.0, 1.0], "anchorMax": [0.0, 1.0], "pivot": [0.0, 1.0], "anchoredPos": [24, -16],   "sizeDelta": [440, 112], "safeAreaScope": "TopAndCapsule"},
+            {"nodeId": "TopLeftProfile",    "anchorPreset": "TopLeft",      "anchorMin": [0.0, 1.0], "anchorMax": [0.0, 1.0], "pivot": [0.0, 1.0], "anchoredPos": [24, -16],   "sizeDelta": [486, 120], "safeAreaScope": "TopAndCapsule"},
             {"nodeId": "TopRightPills",     "anchorPreset": "TopRight",     "anchorMin": [1.0, 1.0], "anchorMax": [1.0, 1.0], "pivot": [1.0, 1.0], "anchoredPos": [-24, -142], "sizeDelta": [460, 64],  "safeAreaScope": "TopAndCapsule"},
             {"nodeId": "RightTactical",     "anchorPreset": "MiddleRight",  "anchorMin": [1.0, 0.5], "anchorMax": [1.0, 0.5], "pivot": [1.0, 0.5], "anchoredPos": [-16, 60],   "sizeDelta": [108, 420], "safeAreaScope": "FullSafeArea"},
             {"nodeId": "CoopResonanceHud",  "anchorPreset": "MiddleRight",  "anchorMin": [1.0, 0.5], "anchorMax": [1.0, 0.5], "pivot": [1.0, 0.5], "anchoredPos": [-16, -110], "sizeDelta": [224, 76],  "safeAreaScope": "FullSafeArea"},
@@ -487,6 +487,36 @@ def write_per_ui_anchor_layouts(theme_key: str, portrait_modal_sz=(960, 1056)):
             {"nodeId": "ModalShell",        "anchorPreset": "MiddleCenter", "anchorMin": [0.5, 0.5], "anchorMax": [0.5, 0.5], "pivot": [0.5, 0.5], "anchoredPos": [0, 16],     "sizeDelta": [pw, ph],   "safeAreaScope": "FullSafeArea"},
         ],
     }
+
+    # Match each approved portrait rail's five sockets. The other four
+    # shortcuts float above it. Landscape uses the long nine-action rail.
+    xs, icon_y, label_y = {
+        "dao_q": ([158, 330, 502, 674, 846], -67, -155),
+        "native": ([152, 326, 502, 677, 852], -99, -163),
+        "coc_cartoon": ([192, 347, 502, 656, 810], -87, -147),
+    }[theme_key]
+    for layout in (landscape, portrait):
+        vertical = layout is portrait
+
+        def add_anchor(key, pos, size):
+            rail = not key
+            anchor = [0.5, 0] if rail else [0, 1]
+            layout["nodes"].append(dict(
+                nodeId="LobbyDock" + key, anchorPreset="BottomCenter" if rail else "TopLeft",
+                anchorMin=anchor, anchorMax=anchor, pivot=[0.5, 0] if rail else [0.5, 0.5],
+                anchoredPos=pos, sizeDelta=size, safeAreaScope="BottomHomeBar",
+            ))
+
+        add_anchor("", [0, 18 if vertical else 8], [1000, 214] if vertical else [1660, 172])
+        for i in range(9):
+            if not vertical:
+                x, y, ty, side = 200 + 157.5 * i, -48, -124, 104
+            elif i < 5:
+                x, y, ty, side = xs[i], icon_y, label_y, 82 if theme_key == "coc_cartoon" else 94
+            else:
+                x, y, ty, side = 218 + 188 * (i - 5), 146, 69, 108
+            add_anchor("Icon" + str(i), [x, y], [side, side])
+            add_anchor("Label" + str(i), [x, ty], [114, 32])
 
     land_json = json.dumps(landscape, ensure_ascii=False, indent=2) + "\n"
     port_json = json.dumps(portrait, ensure_ascii=False, indent=2) + "\n"
