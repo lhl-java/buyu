@@ -35,6 +35,10 @@ def stage(stage_root, config, practice=False):
         dest = client / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / rel, dest)
+    # Keep machine-wide fallback folders out of the isolated Unity SDK restore.
+    # Unity adds the package source for the selected editor on first open.
+    (client / "NuGet.config").write_bytes(
+        b"<configuration>\n  <fallbackPackageFolders><clear /></fallbackPackageFolders>\n</configuration>\n")
     art = stage_root / "buyu-image/buyu-image"
     for folder in ("assets", "designs/ui"):
         shutil.copytree(ROOT / "buyu-image/buyu-image" / folder, art / folder)
@@ -59,6 +63,40 @@ def stage(stage_root, config, practice=False):
         subset.main([str(art / "assets/fonts" / name), "--text-file=" + str(charset),
                      "--output-file=" + str(resources / "Fonts" / name), "--no-hinting", "--layout-features="])
     return client
+
+
+def prepare_webgl(client):
+    """Only change the disposable player project. Desktop and PlayMode keep their modules."""
+    if client.resolve() == (ROOT / "buyu-client").resolve():
+        raise ValueError("WebGL stripping requires an isolated project")
+    path = client / "Packages/manifest.json"
+    manifest = json.loads(path.read_text("utf-8-sig"))
+    # The client uses uGUI, server-authoritative collisions and its own 2D rigs.
+    # LocalizationRuntime -> SmartStrings -> UIElements pulls in Physics and InputForUI.
+    # SpriteMask -> Tilemap -> Physics2D pulls in a second physics backend.
+    for name in ("animationcore", "localizationruntime", "physics2d", "smartstrings", "spritemask", "uielements"):
+        manifest["dependencies"].pop("com.unity.modules." + name, None)
+    path.write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
+    shutil.copyfile(ROOT / "scripts/webgl-link.xml", client / "Assets/link.xml")
+
+
+def record_webgl_dependencies(client, output):
+    # Inspect what Unity actually linked, including modules brought back by transitive dependencies.
+    folder = client / "Library/Bee/artifacts/WebGL/ManagedStripped/wasm"
+    linker = folder / "UnityLinkerToEditorData.json"
+    if not linker.is_file():
+        print("Unity did not expose the wasm linker report in the expected location")
+        return
+    report = json.loads(linker.read_text("utf-8-sig"))["report"]
+    modules = sorted(m["name"] for m in report["modules"])
+    sizes = {f.name: f.stat().st_size for f in sorted(folder.glob("*.dll"))}
+    total = sum(sizes.values())
+    output.write_bytes((json.dumps(dict(modules=modules, assemblies=sizes, managed_bytes=total),
+                                   indent=2) + "\n").encode())
+    print(f"Unity linker: {len(modules)} native modules, {total:,} managed bytes before IL2CPP")
+    unexpected = {"UIElements", "Physics", "Physics2D", "PhysicsBackendPhysX"} & set(modules)
+    if unexpected:
+        print("Review WebGL dependencies:", sorted(unexpected))
 
 
 def publish_tree(src, dest):
@@ -190,11 +228,15 @@ def main():
         if args.playmode:
             smoke(Path(work), args.unity, config)
             return
+        if args.target == "WebGL":
+            prepare_webgl(client)
         print(f"Unity build log: {log.relative_to(ROOT)}", flush=True)
         subprocess.run([str(args.unity), "-batchmode", "-nographics", "-quit", "-projectPath", str(client),
                         "-buildTarget", args.target, "-GameTheme", config["default_theme"],
                         "-executeMethod", "BuyuClient.Editor.BuyuPackagePlayerBuild.Build", "-logFile", str(log)],
                        check=True, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        if args.target == "WebGL":
+            record_webgl_dependencies(client, log.with_suffix(".dependencies.json"))
         publish(Path(work), config, args.target, args.practice)
 
 
