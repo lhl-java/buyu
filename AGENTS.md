@@ -1,5 +1,7 @@
 # 《灵海仙渔》（Buyu） AI 协作、全栈工程规范与必装游戏开发 Skills 总纲
 
+> **本轮验收**　Codex 已接手工程。Chrome 联机进桌、Unity 分包与引导事件测试通过。WebGL 首包为 18.595 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+
 > `CLAUDE.md` 通过 `@AGENTS.md` 单行导入本文件，Gemini / Codex / Claude Code / Antigravity / Copilot 共同遵守。换新电脑或新开会话直接以本文件、`README.md` 与 `HANDOFF_PROGRESS.md` 为唯一工程准绳。
 
 - **技术栈**：Unity 7000 客户端（3 大运行时底座 + 统一 `IPlatformService`，一端三风格 + 横屏/竖屏两套独立 UI 与独立锚点架构）+ Go 1.24 权威多人实时捕鱼战斗服（`buyu-fishing-server`）+ 纯净上游平台服底座（`buyu-server`，Fork 自 `luyuan-cpp/xuanming-server-mmo`）+ Git LFS 美术资产仓（`buyu-image`）
@@ -108,7 +110,7 @@
 ## 4. 必装游戏开发专项 Skills 清单（38 仓全量 + Xuanming 专项）
 
 - **来源仓库**：`https://github.com/luyuan-cpp/gamedev-agent-skills-list` 与 `https://github.com/luyuan-cpp/xuanming-ai-workspace`
-- **换电脑一键核查补装**：运行主控工作区 `pwsh -NoProfile -File scripts/install-gamedev-skills.ps1` 自动同步全部 38 仓（96 项核心直装 + `gamedev-skills-hub`）及 `xuanming-ui-1to1-fidelity`、`xuanming-production-quality-gates`、`xuanming-2d-clarity-and-prop-fidelity`、`xuanming-2d-skeletal-8dir-pipeline`。
+- **换电脑一键核查补装**：运行主控工作区 `pwsh -NoProfile -File scripts/install-gamedev-skills.ps1` 按锁定版本补缺 38 个来源仓及专项工作区，默认面向 Codex 与通用技能目录。96 项已包含 `gamedev-skills-hub`。加 `-CheckOnly -AllHosts` 可只读核查五处目录。四个专项包括 `xuanming-ui-1to1-fidelity`、`xuanming-production-quality-gates`、`xuanming-2d-clarity-and-prop-fidelity`、`xuanming-2d-skeletal-8dir-pipeline`。
 
 | 分类 | 仓库 |
 |---|---|

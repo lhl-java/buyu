@@ -1,5 +1,7 @@
 # 灵海仙渔 (`lhl-java/buyu`) · 全平台多人联机捕鱼 & 一端三风格（横竖屏独立 UI）总控仓库
 
+> **本轮验收**　Codex 已接手工程。Chrome 联机进桌、Unity 分包与引导事件测试通过。WebGL 首包为 18.595 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+
 本仓库作为总控父仓，通过 4 个独立相对路径 Git Submodule（`../<repo>.git`）彻底解耦 **Git LFS 美术与三风格横竖屏资产、Unity 跨全平台客户端、独立多人实时捕鱼战斗服、纯净上游平台服底座**，支持跨端同桌联机、一端三风格（`dao_q` / `coc_cartoon` / `native`）与横屏/竖屏两套独立 UI（每 UI 各自显式锚点契约）、Unity `SpriteAtlas V2` 图集 Icon 模式、快慢双脑拟人 PVE（含最新免费大模型免重启热换）、零说教 45 秒互动引导与零 Pay-to-Win 良心商业化体系。
 
 ---
@@ -29,7 +31,7 @@ buyu/                        # 主控父仓：规范文档、跨端构建/备份
 ### 2. 全主流热门平台 Unity 客户端（3 大运行时底座 + `IPlatformService`）
 1. **PC / 桌面端底座（Windows / macOS）**：Steam（含 Steam Deck 16:10）、WeGame、Epic Games Store、TapTap PC、itch.io（键鼠 + 手柄双输入）。
 2. **原生移动端底座（Android / iOS / HarmonyOS NEXT）**：TapTap、好游快爆、B 站、4399、App Store、Google Play、国内应用商店与鸿蒙原生（横/竖屏触控、异形屏/折叠屏安全区、ASTC 压缩）。
-3. **WebGL / WASM 小游戏与网页底座**：微信 `wx.*`、抖音 `tt.*`、快手、QQ、B 站、支付宝、快游戏及 Discord Activities、YouTube Playables、Poki、CrazyGames、Telegram Mini Apps（全走 **WSS / HTTPS**，远端 CDN 分包，单风格首包 **≤ 4 MiB**）。
+3. **WebGL / WASM 小游戏与网页底座**：微信 `wx.*`、抖音 `tt.*`、快手、QQ、B 站、支付宝、快游戏及 Discord Activities、YouTube Playables、Poki、CrazyGames、Telegram Mini Apps（全走 **WSS / HTTPS**，远端 CDN 分包，单风格首包目标 **≤ 4 MiB**）。
 4. **主机平台预留**：Nintendo Switch（含 Switch 2）、PS5、Xbox Series X|S（完整挂载 `EventSystem` 与纯手柄焦点导航）。
 
 ### 3. 一端三风格 + 无图先重做定稿 + 横屏/竖屏两套独立 UI（每 UI 独立锚点）+ `SpriteAtlas V2`
@@ -63,23 +65,26 @@ buyu/                        # 主控父仓：规范文档、跨端构建/备份
 # 1. 新电脑初始化全部 4 个子模块与 Git LFS 美术资产（首次作图前执行一次 codex login）
 git lfs install
 .\scripts\init-workspace.ps1
+python -m pip install pillow fonttools playwright
+pwsh -NoProfile -File scripts/install-gamedev-skills.ps1
 
 # 2. 运行服务端全量自动化单测 & 10,000 局 Python 蒙特卡洛平衡仿真
 cd buyu-fishing-server; go test -v ./...; cd ..
-python .\scripts\simulate_balance_mc.py
+python -X utf8 .\scripts\simulate_balance_mc.py --sessions 10000 --seed 20261229
 
 # 3. 一键启动独立多人捕鱼战斗服（本地沙箱 -dev；公网生产加 -Production 并配置环境变量）
 .\scripts\start-buyu-server.ps1
 
-# 4. 按指定风格与横/竖屏朝向物理裁剪并实编 WebGL 包（核验首包 <= 4 MiB）或 Windows 客户端
+# 4. 选择默认风格与朝向实编 WebGL 包，单风格锁定用 -Locked（核验首包 <= 4 MiB）或 Windows 客户端
 .\scripts\build-unity-theme.ps1 -GameTheme dao_q -Orientation landscape -Target WebGL
 .\scripts\build-unity-theme.ps1 -GameTheme coc_cartoon -Orientation portrait -Target WebGL
 .\scripts\build-unity-theme.ps1 -GameTheme native -Orientation both -Target WebGL
 
-# 5. 本地启动 WebGL + 远端 CDN 联调预览服务（核验 0 处 404）
-python .\scripts\serve-webgl-local.py --port 8088
+# 5. 用 dao_q 的横屏包做本地联机测试。服务端、静态预览和浏览器测试分终端运行
+python .\scripts\serve-webgl-local.py --theme dao_q --port 8088
+python .\scripts\check_webgl_boot.py --coral
 
-# 6. 本机已登录 Codex 最高画质生图（原 OpenAI Key 已删除，锁定 gpt-image-2.6-sunburst + max）
+# 6. 仅工具可核实模型及规格时使用。当前下载弹窗按 docs/ART_DOWNLOAD_MODAL.md 手工制作
 .\tools\Invoke-ImageApi.ps1 -ForceCodexFallback -PromptFile <prompt.txt> -Output <out.png> -Size 1536x1024 -Background transparent
 ```
 
