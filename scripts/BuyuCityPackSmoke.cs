@@ -1,0 +1,210 @@
+// Stage in Assets/Scripts only on the disposable QA project, after building the player.
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.IO;
+using Buyu;
+using BuyuClient.Art;
+using BuyuClient.Fishing;
+using BuyuClient.Theme;
+using BuyuClient.UI;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+public sealed class BuyuCityPackSmoke : MonoBehaviour
+{
+    private float deadline;
+    private bool failed;
+    private Camera cam;
+    private const string Coral = "assets/scenes/scene-coral/scene-coral.png";
+    private const string Deep = "assets/scenes/scene-deep/scene-deep.png";
+    private const string Palace = "assets/scenes/scene-palace/scene-palace.png";
+
+    public static void Run()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/BuyuOnlineMain.unity");
+        new GameObject("CityPackSmoke").AddComponent<BuyuCityPackSmoke>();
+        EditorApplication.isPlaying = true;
+    }
+
+    private void Update()
+    {
+        if (failed || (deadline > 0 && Time.realtimeSinceStartup > deadline))
+        {
+            Debug.LogError(failed ? "[CityQA] Runtime error" : "[CityQA] Timeout");
+            EditorApplication.Exit(1);
+        }
+    }
+
+    private static BuyuRegisteredControl Button(string family)
+    {
+        foreach (var text in FindObjectsByType<Text>())
+        {
+            if (text.name != "Message") continue;
+            foreach (var control in text.transform.parent.GetComponentsInChildren<BuyuRegisteredControl>())
+                if (control.FamilyId == family) return control;
+        }
+        return null;
+    }
+
+    private static void Check(bool ok, string name)
+    {
+        if (!ok) throw new InvalidOperationException("[CityQA] Failed " + name);
+        Debug.Log("[CityQA] PASS " + name);
+    }
+
+    private void Capture(string name, int w, int h)
+    {
+        var rt = new RenderTexture(w, h, 24);
+        var prev = RenderTexture.active;
+        cam.targetTexture = rt;
+        Canvas.ForceUpdateCanvases();
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+        tex.Apply();
+        File.WriteAllBytes(Path.Combine(Application.dataPath, "../../" + name + ".png"), tex.EncodeToPNG());
+        RenderTexture.active = prev;
+        cam.targetTexture = null;
+        rt.Release();
+        Destroy(rt);
+        Destroy(tex);
+    }
+
+    private IEnumerator Start()
+    {
+        deadline = Time.realtimeSinceStartup + 240;
+        Application.logMessageReceived += (msg, stack, kind) =>
+        {
+            // 7000.0.0b2 batch-mode editor search indexing can fail independently
+            // of PlayMode. Preserve its full trace and report it separately.
+            if (kind == LogType.Exception && msg.StartsWith("ArgumentOutOfRangeException", StringComparison.Ordinal)
+                && stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup") && !stack.Contains("Buyu"))
+            {
+                Debug.LogWarning("[CityQA] Editor search index failed. See Unity log.");
+                return;
+            }
+            if (kind == LogType.Exception || kind == LogType.Error) failed = true;
+        };
+        var ctrl = FindAnyObjectByType<BuyuOnlineGameController>();
+        while (!ctrl.IsVisualAuditReady) yield return null;
+        Check(BuyuArtLoader.Available("assets/scenes/scene-shallow/scene-shallow.png")
+              && !BuyuArtLoader.Available(Coral) && !BuyuArtLoader.Available(Deep)
+              && !BuyuArtLoader.Available(Palace), "main only");
+        ctrl.VisualAuditShowLobby();
+        cam = Camera.main;
+        var canvas = Array.Find(FindObjectsByType<Canvas>(), c => c.isRootCanvas);
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = cam;
+        canvas.planeDistance = 10;
+        var manager = BuyuThemeManager.Instance;
+        var theme = manager.ActiveTheme;
+        var oldOrientation = manager.ActiveOrientation;
+        var art = new BuyuArtCatalog();
+        var gate = new CityPackageGate(canvas.transform, art, (_, _) => { });
+        yield return gate.Ensure(theme, 1, null);
+        manager.SetOrientation(UiOrientation.Landscape);
+        yield return null;
+        Capture("lobby-landscape", 1920, 1080);
+        manager.SetOrientation(UiOrientation.Portrait);
+        yield return null;
+        Capture("lobby-portrait", 1080, 1920);
+        manager.SetOrientation(UiOrientation.Landscape);
+        bool entered = false;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            StartCoroutine(gate.Ensure(theme, 2, () => entered = true));
+            while (Button("primary") == null && gate.Busy) yield return null;
+            Check(!entered && Button("primary") != null, "gated " + attempt);
+            if (attempt == 0) Capture("coral-confirm", 1920, 1080);
+            Button(attempt == 0 ? "secondary" : "primary").OnSubmit(new BaseEventData(EventSystem.current));
+            yield return null;
+            if (attempt == 1)
+            {
+                while (Button("secondary") == null && gate.Busy) yield return null;
+                Button("secondary").OnSubmit(new BaseEventData(EventSystem.current));
+            }
+            while (gate.Busy) yield return null;
+            yield return null;
+            Check(entered == (attempt == 2), "cancel, abort or enter " + attempt);
+        }
+        Check(BuyuArtLoader.Available(Coral) && art.LoadSprite("scenes/scene-coral") != null, "coral sprite");
+        entered = false;
+        yield return gate.Ensure(theme, 2, () => entered = true);
+        Check(entered && Button("primary") == null, "second entry without dialog");
+        // A new gate must be able to reconstruct its index from the disk cache.
+        var warm = new CityPackageGate(canvas.transform, art, (_, _) => { });
+        entered = false;
+        yield return warm.Ensure(theme, 2, () => entered = true);
+        Check(entered && Button("primary") == null, "disk cache on reopen");
+        if (CityPackageGate.Settings.allow_runtime_theme_switch)
+        {
+            ThemeId next = theme == ThemeId.Native ? ThemeId.CocCartoon : ThemeId.Native;
+            StartCoroutine(gate.Ensure(next, 2, () => manager.SetTheme(next)));
+            while (Button("primary") == null && gate.Busy) yield return null;
+            if (gate.Busy) Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+            while (gate.Busy) yield return null;
+            Check(manager.ActiveTheme == next && !BuyuArtLoader.Available(Deep)
+                  && !BuyuArtLoader.Available(Palace), "theme swap limited to current sea");
+            manager.SetTheme(theme);
+        }
+        // Corrupt a block only in the disposable QA copy. The gate must not
+        // enter, cache the rejected bytes or advance before an explicit retry.
+        var qa = Path.GetFullPath(Path.Combine(Application.dataPath, "../BuyuArt"));
+        var manifest = JObject.Parse(File.ReadAllText(Path.Combine(qa, "pack_" + manager.ActiveThemeKey + "_city_deep.json")));
+        string sha = null;
+        foreach (var item in manifest["blocks"])
+        {
+            string hash = (string)item["sha256"];
+            if (File.Exists(Path.Combine(Application.dataPath, "../Library/BuyuArt-v1", hash))) continue;
+            sha = hash;
+            break;
+        }
+        Check(sha != null, "uncached deep block");
+        var block = Path.Combine(qa, "blocks", sha + ".bin");
+        byte[] original = File.ReadAllBytes(block);
+        entered = false;
+        try
+        {
+            File.WriteAllBytes(block, new byte[] { 0, 1, 2 });
+            StartCoroutine(gate.Ensure(theme, 3, () => entered = true));
+            while (Button("primary") == null && gate.Busy) yield return null;
+            Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+            yield return null;
+            while (gate.Busy && !Array.Exists(FindObjectsByType<Text>(), t => t.text == "资源校验失败"))
+                yield return null;
+            Check(!entered && gate.Busy && !BuyuArtLoader.Available(Deep), "corrupt block rejected");
+        }
+        finally { File.WriteAllBytes(block, original); }
+        Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+        yield return null;
+        while (Button("primary") == null && gate.Busy) yield return null;
+        if (gate.Busy) Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+        while (gate.Busy) yield return null;
+        Check(entered && BuyuArtLoader.Available(Deep) && !BuyuArtLoader.Available(Palace), "retry after repair");
+        manager.SetOrientation(oldOrientation);
+        bool done = BuyuInteractiveTutorialOverlay.IsAlreadyCompleted(false);
+        string action = null;
+        var tutorial = BuyuInteractiveTutorialOverlay.AttachIfNeeded((RectTransform)canvas.transform, art,
+            false, true, (a, _) => action = a);
+        tutorial.NotifyPlayerFiredOrCaught();
+        tutorial.NotifyPlayerCastSkillOrGuard();
+        tutorial.NotifyPlayerPickedPerkOrAdjustedBet();
+        tutorial.NotifyPlayerTriggeredUltimateOrSword();
+        Check(action == "complete" && BuyuInteractiveTutorialOverlay.IsAlreadyCompleted(false), "tutorial completion");
+        yield return null;
+        tutorial = BuyuInteractiveTutorialOverlay.AttachIfNeeded((RectTransform)canvas.transform, art,
+            false, true, (a, _) => action = a);
+        tutorial.SkipImmediately();
+        Check(action == "skip", "tutorial replay and skip");
+        BuyuInteractiveTutorialOverlay.MarkLocalAndCloudState(done);
+        Debug.Log("[CityQA] finished errors=" + failed);
+        EditorApplication.Exit(failed ? 1 : 0);
+    }
+}
+#endif

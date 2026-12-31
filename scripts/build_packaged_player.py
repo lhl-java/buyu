@@ -1,0 +1,165 @@
+"""Stage an isolated Unity project and publish only verified player output."""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from build_city_packs import CONFIG, ORIENTATIONS, ROOT, THEMES, build
+from verify_city_packs import verify
+
+MAX_BOOT = 4 * 1024 * 1024
+
+
+def boot_art(art, resources):
+    dest = resources / "Boot"
+    dest.mkdir(exist_ok=True)
+    for guid, name in (
+        ("67aee15899f7402b99d45ca24dc96f17", "hud/progress-fill.png"),
+        ("50d96bff02b843239182397e62cc64cc", "ui-fidelity-v4/loading-shell-empty.png")
+    ):
+        src = art / "assets/ui" / name
+        shutil.copy(src, dest)
+        # Unity defaults to nearest power-of-two on unconfigured PNGs. Retain
+        # native UPM import settings with a distinct, stable GUID for the local copy.
+        meta = src.with_suffix(".png.meta").read_text("utf-8-sig")
+        meta, n = re.subn(r"(?m)^guid: [0-9a-f]{32}$", "guid: " + guid, meta)
+        if n != 1 or "nPOTScale: 0" not in meta:
+            raise ValueError("expected native resolution metadata for " + name)
+        (dest / (src.name + ".meta")).write_bytes(meta.encode())
+
+
+def stage(stage_root, config):
+    from fontTools import subset
+
+    source = ROOT / "buyu-client"
+    client = stage_root / "buyu-client"
+    # Include local edits to tracked files without copying generated atlases, Library
+    # or hundreds of MiB of unpacked StreamingAssets from a previous desktop run.
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "Assets", "Packages",
+                                       "ProjectSettings"], cwd=source).decode().split("\0")
+    for rel in filter(None, tracked):
+        dest = client / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / rel, dest)
+    art = stage_root / "buyu-image/buyu-image"
+    for folder in ("assets", "designs/ui"):
+        shutil.copytree(ROOT / "buyu-image/buyu-image" / folder, art / folder)
+    out = stage_root / "dist" / ("cdn-" + config["default_theme"]) / "BuyuArt"
+    build(config, out, stage_root)
+    verify(out.resolve().as_uri(), stage_root)
+    resources = client / "Assets/Resources/Buyu"
+    shutil.copyfile(out / "package-bootstrap.json", resources / "package-bootstrap.json")
+    boot_art(art, resources)
+
+    # Preserve the complete source fonts. Subset only the staged build copies.
+    chars = set(chr(i) for i in range(32, 127))
+    for folder, pattern in [(client / "Assets/Scripts", "*.cs"), (client / "Assets/Resources", "*.json"),
+                            (ROOT / "buyu-fishing-server/internal", "*.go")]:
+        for file in folder.rglob(pattern):
+            chars.update(file.read_text("utf-8-sig"))
+    charset = stage_root / "chars.txt"
+    charset.write_bytes("".join(sorted(chars)).encode())
+    (resources / "Fonts").mkdir()
+    for name in ("NotoSansCJKsc-Regular.otf", "LXGWWenKaiLite-Medium.ttf"):
+        subset.main([str(art / "assets/fonts" / name), "--text-file=" + str(charset),
+                     "--output-file=" + str(resources / "Fonts" / name), "--no-hinting", "--layout-features="])
+    return client
+
+
+def publish_tree(src, dest):
+    # Keep previous builds available without mixing in stale JS, data or CDN blocks.
+    if dest.is_symlink() or not dest.resolve().is_relative_to(ROOT):
+        raise ValueError("unsafe output directory")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        backup = Path(tempfile.mkdtemp(prefix="previous-", dir=ROOT / "tmp"))
+        dest.rename(backup / dest.name)
+    shutil.copytree(src, dest)
+
+
+def publish(workspace, config, target):
+    theme = config["default_theme"]
+    orientation = config["orientation"]
+    web = target == "WebGL"
+    name = "webgl-" + theme if web else f"win64-{theme}-{orientation}"
+    output = workspace / "dist" / name
+    cdn = "cdn-" + theme
+    remote = workspace / "dist" / cdn / "BuyuArt"
+    if web:
+        if not (output / "index.html").is_file() or not all(
+            any((output / "Build").glob("*." + ext)) for ext in ("wasm.br", "data.br", "loader.js", "framework.js.br")
+        ):
+            raise RuntimeError("missing WebGL executable or compressed payload")
+        size = sum(p.stat().st_size for p in output.rglob("*") if p.is_file())
+        print(f"WebGL initial package: {size:,} bytes ({size / 2**20:.3f} MiB)", flush=True)
+    elif not (output / "BuyuClient.exe").is_file():
+        raise RuntimeError("missing desktop player")
+    elif not config["cdn_base_url"]:
+        # Offline desktop distribution has a local content store outside the player.
+        shutil.copytree(remote, output / "BuyuArt")
+    publish_tree(remote, ROOT / "dist" / cdn / "BuyuArt")
+    publish_tree(output, ROOT / "dist" / name)
+    if web:
+        publish_tree(output, ROOT / "buyu-client/Builds/WebGL")
+        if size > MAX_BOOT:
+            raise SystemExit(f"NOT RELEASEABLE: {size} > {MAX_BOOT} bytes. Local test build retained.")
+
+
+def smoke(workspace, unity, config):
+    if config["cdn_base_url"] or config["orientation"] != "both":
+        raise ValueError("Use both orientations and the local CDN for PlayMode checks")
+    client = workspace / "buyu-client"
+    content = workspace / "dist" / ("cdn-" + config["default_theme"]) / "BuyuArt"
+    shutil.copytree(content, client / "BuyuArt", dirs_exist_ok=True)
+    shutil.copyfile(ROOT / "scripts/BuyuCityPackSmoke.cs", client / "Assets/Scripts/BuyuCityPackSmoke.cs")
+    log = ROOT / "logs/city-playmode.log"
+    subprocess.run([str(unity), "-batchmode", "-projectPath", str(client),
+                    "-executeMethod", "BuyuCityPackSmoke.Run", "-logFile", str(log)],
+                   check=True, timeout=900, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    if "[CityQA] finished errors=False" not in log.read_text("utf-8", errors="replace"):
+        raise RuntimeError("PlayMode checks did not finish. See logs/city-playmode.log")
+    for name in ("lobby-landscape", "lobby-portrait", "coral-confirm"):
+        shutil.copyfile(workspace / (name + ".png"), ROOT / "logs" / (name + ".png"))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--unity", required=True, type=Path)
+    parser.add_argument("--target", choices=("WebGL", "Win64"), default="WebGL")
+    parser.add_argument("--default-theme", choices=THEMES)
+    parser.add_argument("--orientation", choices=ORIENTATIONS)
+    parser.add_argument("--locked", action="store_true")
+    parser.add_argument("--playmode", action="store_true")
+    args = parser.parse_args()
+    config = json.loads(CONFIG.read_text("utf-8-sig"))
+    for field in ("default_theme", "orientation"):
+        if getattr(args, field):
+            config[field] = getattr(args, field)
+    if args.locked:
+        config["allow_runtime_theme_switch"] = False
+    if not args.unity.is_file():
+        raise SystemExit("Set UNITY_EDITOR_PATH to the Unity editor executable")
+    if not args.playmode and args.target == "WebGL" and not (args.unity.parent / "Data/PlaybackEngines/WebGLSupport").is_dir():
+        raise SystemExit("WebGL Build Support missing. No player was built.")
+    (ROOT / "tmp").mkdir(exist_ok=True)
+    (ROOT / "logs").mkdir(exist_ok=True)
+    log = ROOT / "logs" / f"player-{args.target}-{config['default_theme']}-{config['orientation']}.log"
+    with tempfile.TemporaryDirectory(prefix="player-", dir=ROOT / "tmp") as work:
+        client = stage(Path(work), config)
+        if args.playmode:
+            smoke(Path(work), args.unity, config)
+            return
+        print(f"Unity build log: {log.relative_to(ROOT)}", flush=True)
+        subprocess.run([str(args.unity), "-batchmode", "-nographics", "-quit", "-projectPath", str(client),
+                        "-buildTarget", args.target, "-GameTheme", config["default_theme"],
+                        "-executeMethod", "BuyuClient.Editor.BuyuPackagePlayerBuild.Build", "-logFile", str(log)],
+                       check=True, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        publish(Path(work), config, args.target)
+
+
+if __name__ == "__main__":
+    main()

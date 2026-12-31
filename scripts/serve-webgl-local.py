@@ -1,7 +1,7 @@
 """
 Lightweight threaded HTTP server for local WebGL testing of 灵海仙渔 (buyu):
   - Serves dist/webgl/ at /
-  - Maps /StreamingAssets/BuyuArt/* directly to dist/cdn/BuyuArt/* (no 390 MiB duplicate copy)
+  - Maps /StreamingAssets/BuyuArt/* to the matching dist/cdn-<theme>/BuyuArt catalog
   - Adds CORS + WASM/JS/GZ/BR headers so Unity WebGL2 boots smoothly on http://127.0.0.1:<port>/
 """
 import argparse
@@ -48,8 +48,10 @@ class BuyuWebGLHandler(SimpleHTTPRequestHandler):
         prefix = "/StreamingAssets/BuyuArt/"
         if clean.startswith(prefix):
             rel = posixpath.normpath(clean[len(prefix):]).lstrip("/")
-            if not rel.startswith(".."):
-                return str(CDN_ART_DIR / rel.replace("/", os.sep))
+            candidate = (CDN_ART_DIR / rel.replace("/", os.sep)).resolve()
+            if candidate.is_relative_to(CDN_ART_DIR.resolve()) and candidate.is_file():
+                return str(candidate)
+            return str(CDN_ART_DIR / ".missing")
         return super().translate_path(path)
 
     def log_message(self, format, *args):
@@ -64,17 +66,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
-    parser.add_argument("--theme", default="", help="Optional single-theme suffix: dao_q | coc_cartoon | native")
+    parser.add_argument("--theme", choices=("dao_q", "coc_cartoon", "native", "all"))
     args = parser.parse_args()
 
-    if args.theme:
+    if args.theme and args.theme != "all":
         WEBGL_DIR = ROOT / "dist" / f"webgl-{args.theme}"
         CDN_ART_DIR = ROOT / "dist" / f"cdn-{args.theme}" / "BuyuArt"
-    elif not WEBGL_DIR.is_dir() and (ROOT / "dist" / "webgl-dao_q").is_dir():
+    elif not args.theme and not WEBGL_DIR.is_dir() and (ROOT / "dist" / "webgl-dao_q").is_dir():
         WEBGL_DIR = ROOT / "dist" / "webgl-dao_q"
         CDN_ART_DIR = ROOT / "dist" / "cdn-dao_q" / "BuyuArt"
 
-    if not WEBGL_DIR.is_dir():
+    if not (WEBGL_DIR / "index.html").is_file():
         raise SystemExit(f"Missing WebGL build directory: {WEBGL_DIR}")
     if not CDN_ART_DIR.is_dir():
         raise SystemExit(f"Missing exported CDN art directory: {CDN_ART_DIR}")
