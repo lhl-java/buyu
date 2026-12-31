@@ -1,6 +1,6 @@
 # 灵海仙渔 (`lhl-java/buyu`) · 全平台多人联机捕鱼 & 一端三风格（横竖屏独立 UI）总控仓库
 
-> **本轮验收**　仙港默认资源从 82.17 MiB 降至 44.776 MiB，五个功能包按需加载，隔离项目 PlayMode 已通过。完整 Unity WebGL 上次直启为 18.097 MiB，仍禁止发布。练习包不计入达标判定。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　完整 Unity WebGL 直启包 14.970 MiB，WASM 单项 6.881 MiB，仍超 4 MiB，禁止发布。仙港 PNG 44.776 MiB，另需 2.994 MiB 图集。五个面板按需加载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 本仓库作为总控父仓，通过 4 个独立相对路径 Git Submodule（`../<repo>.git`）彻底解耦 **Git LFS 美术与三风格横竖屏资产、Unity 跨全平台客户端、独立多人实时捕鱼战斗服、纯净上游平台服底座**，支持跨端同桌联机、一端三风格（`dao_q` / `coc_cartoon` / `native`）与横屏/竖屏两套独立 UI（每 UI 各自显式锚点契约）、Unity `SpriteAtlas V2` 图集 Icon 模式、快慢双脑拟人 PVE（含最新免费大模型免重启热换）、零说教 45 秒互动引导与零 Pay-to-Win 良心商业化体系。
 

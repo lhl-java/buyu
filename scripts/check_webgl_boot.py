@@ -9,6 +9,7 @@ from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright
 from webgl_entry import MAX_BOOT
+from verify_city_packs import verify_web_atlas
 
 SEA_X = {"shallow": 330, "coral": 748, "deep": 1170, "palace": 1590}
 
@@ -19,7 +20,7 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:8081")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--timeout", type=int, default=180)
-    parser.add_argument("--route", choices=("direct", "workshop", "blitz", "duel"), default="direct")
+    parser.add_argument("--route", choices=("direct", "codex", "workshop", "blitz", "duel"), default="direct")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
@@ -27,7 +28,7 @@ def main():
     logs = Path(__file__).resolve().parents[1] / "logs"
     if args.route != "direct":
         if args.sea != "coral":
-            parser.error("Use --sea coral for the workshop and blitz routes")
+            parser.error("Use --sea coral for a named test route")
         logs /= args.route
     elif args.sea and args.sea != "coral":
         logs /= args.sea
@@ -78,7 +79,7 @@ def main():
                 opening_balance = (profile.get("profile") or {}).get("coins")
             if logged_in and login_seconds is None:
                 login_seconds = round(time.monotonic() - started, 3)
-        if response.request.method != "POST" or args.route == "direct":
+        if response.request.method != "POST" or args.route in ("direct", "codex"):
             return
         action = path.rsplit("/", 1)[-1]
         if action not in ("save", "preview-code", "join-code", "start", "settle"):
@@ -139,6 +140,10 @@ def main():
     main_pack = "pack_" + theme + "_city_main.json"
     with urlopen(art + main_pack, timeout=10) as reply:
         blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
+    atlas = verify_web_atlas(art, theme)
+    if set(blocks) & set(atlas):
+        raise ValueError("atlas overlaps a PNG block")
+    blocks.update(atlas)
     expected = set(blocks) | {main_pack, "theme_catalog.json", "city_pack_catalog.json"}
 
     def check_packages(stage):
@@ -199,6 +204,8 @@ def main():
             while time.monotonic() < end and not logged_in and not errors:
                 page.wait_for_timeout(500)
             page.wait_for_timeout(1500)
+            if not any(f"[Buyu] WebGL atlas {theme} icons=" in line for line in console):
+                errors.append("Unity did not register both SpriteAtlas V2 assets")
             if len(player_files) != 4 or not all(player_files.values()):
                 errors.append("incomplete Unity payload")
             if has_practice:
@@ -233,8 +240,37 @@ def main():
                 page.wait_for_timeout(2400)
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
                 check_packages("lobby")
+                if args.route == "codex":
+                    # First cancel the prompt. Reopening must reuse the pinned manifest.
+                    feature = "pack_feature_codex.json"
+                    click(644, 950)
+                    wait_until(lambda: feature in packages)
+                    expected.add(feature)
+                    check_packages("codex before confirmation")
+                    click(820, 716)
+                    page.wait_for_timeout(800)
+                    check_packages("codex cancelled")
+                    click(644, 950)
+                    page.wait_for_timeout(800)
+                    with urlopen(art + feature, timeout=10) as reply:
+                        previews = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
+                    if not previews or set(previews) & set(blocks):
+                        raise SystemExit("Previews must be deferred until the codex or a sea is opened")
+                    blocks.update(previews)
+                    expected.update(previews)
+                    click(1098, 716)
+                    wait_until(lambda: expected.issubset(packages))
+                    page.screenshot(path=str(logs / "webgl-codex.png"))
+                    check_packages("codex mounted")
+                    click(50, 520)
+                    page.wait_for_timeout(800)
+                    click(644, 950)
+                    page.wait_for_timeout(900)
+                    check_packages("codex reopened")
+                    click(50, 520)
+                    page.wait_for_timeout(800)
                 manifest = f"pack_{theme}_city_{args.sea}.json"
-                if args.route == "direct":
+                if args.route in ("direct", "codex"):
                     click(SEA_X[args.sea], 734)
                 else:
                     click(1383, 55)
@@ -259,13 +295,16 @@ def main():
                     errors.append(f"unexpected activity before consent: {actions}, {frames} frames")
                 check_packages("before confirmation")
                 with urlopen(art + manifest, timeout=10) as reply:
-                    blocks.update({"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]})
+                    sea_blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
+                    if args.route == "codex" and not set(previews) & set(sea_blocks):
+                        raise SystemExit("Sea did not reuse the codex frames")
+                    blocks.update(sea_blocks)
                     expected.update(blocks)
                 before = frames
                 click(1098, 716)
                 wait_until(lambda: frames - before >= 3 and expected.issubset(packages))
                 page.screenshot(path=str(logs / "webgl-table.png"))
-                if args.route != "direct" and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
+                if args.route not in ("direct", "codex") and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
                     errors.append(f"wrong assignment order: {actions}")
                 check_packages(args.sea)
                 if frames - before < 3:

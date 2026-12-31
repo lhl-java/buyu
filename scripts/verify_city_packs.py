@@ -8,6 +8,29 @@ from urllib.request import urlopen
 from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, FEATURES, ROOT, THEMES, classify, digest, zones
 
 
+def verify_web_atlas(url, theme, pin=None):
+    with urlopen(url.rstrip("/") + "/web-atlas.json", timeout=30) as response:
+        raw = response.read()
+    if pin is not None and raw != pin.read_bytes():
+        raise ValueError("CDN and player atlas pins differ")
+    pack = json.loads(raw)
+    if pack.get("theme") != theme or not pack.get("blocks"):
+        raise ValueError("wrong WebGL atlas")
+    blocks = {}
+    for block in pack["blocks"]:
+        sha = block["sha256"]
+        if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+            raise ValueError("invalid atlas hash")
+        name = "blocks/" + sha + ".bin"
+        with urlopen(url.rstrip("/") + "/" + name, timeout=30) as response:
+            data = response.read()
+        if (not 0 < len(data) == block["size"] <= BLOCK_LIMIT or digest(data) != sha
+                or (not blocks and not data.startswith(b"UnityFS\x00")) or name in blocks):
+            raise ValueError("damaged WebGL atlas " + name)
+        blocks[name] = len(data)
+    return blocks
+
+
 def verify(url, source=ROOT):
     downloaded = {}
 

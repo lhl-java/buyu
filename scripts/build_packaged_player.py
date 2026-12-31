@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from build_city_packs import BOOT_ART, CONFIG, ORIENTATIONS, ROOT, THEMES, build
-from verify_city_packs import verify
+from verify_city_packs import verify, verify_web_atlas
 from webgl_entry import MAX_BOOT, install as install_practice, pin_web_gateway, size as tree_size
 
 
@@ -105,6 +105,18 @@ def publish(workspace, config, target, practice=False):
             for ext in ("wasm.br", "data.br", "loader.js", "framework.js.br")
         ):
             raise RuntimeError("missing WebGL executable or compressed payload")
+        resources = workspace / "buyu-client/Assets/Resources/Buyu"
+        atlas = verify_web_atlas(remote.resolve().as_uri(), theme, resources / "web-atlas.json")
+        if not practice:
+            for path in BOOT_ART:
+                png = workspace / "buyu-image/buyu-image" / path
+                if (resources / "Boot" / (png.stem + ".bytes")).read_bytes() != png.read_bytes():
+                    raise ValueError("Direct player must retain original loading art")
+        node = shutil.which("node")
+        if node:
+            subprocess.run([node, str(ROOT / "scripts/recompress_webgl.cjs"), str(output / "Build")], check=True)
+        else:
+            print("Node.js unavailable, retaining Unity's original Brotli streams")
         fit_desktop_canvas(output, orientation)
         pin_web_gateway(output)
         if practice:
@@ -114,6 +126,8 @@ def publish(workspace, config, target, practice=False):
             publish_tree(entry, ROOT / "buyu-client/Builds/WebGL-Practice")
         size = tree_size(output)
         print(f"Full Unity WebGL: {size:,} bytes ({size / 2**20:.3f} MiB)", flush=True)
+        print(f"Required remote atlas: {sum(atlas.values()):,} bytes. "
+              f"Player + atlas before harbor PNGs: {size + sum(atlas.values()):,} bytes", flush=True)
     elif not (output / "BuyuClient.exe").is_file():
         raise RuntimeError("missing desktop player")
     elif not config["cdn_base_url"]:
