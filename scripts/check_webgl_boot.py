@@ -76,6 +76,14 @@ def main():
             while time.monotonic() < end and not logged_in and not errors:
                 page.wait_for_timeout(500)
             page.wait_for_timeout(1500)
+            for width, height in [(1024, 640), (1600, 720), (1280, 720)]:
+                page.set_viewport_size({"width": width, "height": height})
+                page.wait_for_timeout(350)
+                for selector in ("canvas", "#unity-footer"):
+                    box = page.locator(selector).first.bounding_box()
+                    if (not box or min(box["x"], box["y"]) < -1 or
+                            box["x"] + box["width"] > width + 1 or box["y"] + box["height"] > height + 1):
+                        errors.append(f"{selector} outside {width}x{height}: {box}")
             page.screenshot(path=str(logs / "webgl-start.png"))
             check_packages("boot")
             if args.coral:

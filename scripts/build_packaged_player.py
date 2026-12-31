@@ -72,6 +72,25 @@ def publish_tree(src, dest):
     shutil.copytree(src, dest)
 
 
+def fit_desktop_canvas(output, orientation):
+    # Unity's default desktop wrapper centers a fixed canvas plus a 38px footer.
+    # Bound both axes together without stretching or changing fullscreen/mobile.
+    css = output / "TemplateData/style.css"
+    marker = "/* Buyu desktop viewport */"
+    current = css.read_text("utf-8")
+    if marker in current:
+        return
+    w, h = (9, 16) if orientation == "portrait" else (16, 9)
+    with css.open("ab") as f:
+        f.write(f"""
+{marker}
+.unity-desktop #unity-fullscreen-container:not(:fullscreen) {{
+  max-width: min(100vw, calc((100vh - 38px) * {w} / {h}));
+  max-height: min(calc(100vh - 38px), calc(100vw * {h} / {w}));
+}}
+""".encode())
+
+
 def publish(workspace, config, target):
     theme = config["default_theme"]
     orientation = config["orientation"]
@@ -85,6 +104,7 @@ def publish(workspace, config, target):
             any((output / "Build").glob("*." + ext)) for ext in ("wasm.br", "data.br", "loader.js", "framework.js.br")
         ):
             raise RuntimeError("missing WebGL executable or compressed payload")
+        fit_desktop_canvas(output, orientation)
         size = sum(p.stat().st_size for p in output.rglob("*") if p.is_file())
         print(f"WebGL initial package: {size:,} bytes ({size / 2**20:.3f} MiB)", flush=True)
     elif not (output / "BuyuClient.exe").is_file():
