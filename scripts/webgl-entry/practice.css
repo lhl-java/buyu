@@ -1,0 +1,28 @@
+@font-face {font-family: "Wenkai"; src: url(practice.ttf) format("truetype")}
+#practice {
+  position: fixed; inset: 0; z-index: 5; display: grid; place-items:center;
+  background: #052932; user-select: none; touch-action: manipulation;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#range {
+  position:relative; width:min(100%,177.777778vh); aspect-ratio:16/9; container-type:inline-size;
+  color: #fff5d2; font-family: Wenkai, "Microsoft YaHei", sans-serif;
+}
+#range > * {position:absolute; box-sizing:border-box}
+#harbor, #rings, #jade {width:100%; height:100%; pointer-events:none}
+#harbor:not([src]), #jade:not([src]) {visibility:hidden}
+#range button {
+  border:0; padding:0; background:transparent; color:inherit; cursor:pointer;
+  font:inherit; border-radius:99px; -webkit-tap-highlight-color:transparent;
+}
+#range button:focus-visible {outline: 0.16cqw solid #fffac1; outline-offset:0.2cqw}
+#range #enter {font-size:2.42cqw; font-weight:700; text-shadow:0 0.13cqw 0.2cqw #003531}
+#enter:hover:not(:disabled) {color:white; transform:scale(1.04)}
+#enter:active:not(:disabled) {transform:scale(0.98)}
+#range #enter:disabled {cursor:default}
+#track {overflow:hidden; border-radius:2cqw}
+#jade {clip-path:inset(0 100% 0 0)}
+#advice, #hits {display:grid; place-items:center; white-space:nowrap; font-weight:bold}
+#advice {font-size:1.33cqw; color:#42351e}
+#hits {font-size:1.66cqw; text-shadow:0 1px 3px #301c0d, 0 0 4px #3b260e}
+#practice[data-failed] #advice {color:white; text-shadow:0 1px 4px #000}

@@ -9,8 +9,7 @@ from pathlib import Path
 
 from build_city_packs import BOOT_ART, CONFIG, ORIENTATIONS, ROOT, THEMES, build
 from verify_city_packs import verify
-
-MAX_BOOT = 4 * 1024 * 1024
+from webgl_entry import MAX_BOOT, install as install_practice, size as tree_size
 
 
 def boot_art(art, resources):
@@ -23,7 +22,7 @@ def boot_art(art, resources):
         shutil.copyfile(src, dest / (src.stem + ".bytes"))
 
 
-def stage(stage_root, config):
+def stage(stage_root, config, practice=False):
     from fontTools import subset
 
     source = ROOT / "buyu-client"
@@ -44,7 +43,8 @@ def stage(stage_root, config):
     verify(out.resolve().as_uri(), stage_root)
     resources = client / "Assets/Resources/Buyu"
     shutil.copyfile(out / "package-bootstrap.json", resources / "package-bootstrap.json")
-    boot_art(art, resources)
+    if not practice:
+        boot_art(art, resources)
 
     # Preserve the complete source fonts. Subset only the staged build copies.
     chars = set(chr(i) for i in range(32, 127))
@@ -91,7 +91,7 @@ def fit_desktop_canvas(output, orientation):
 """.encode())
 
 
-def publish(workspace, config, target):
+def publish(workspace, config, target, practice=False):
     theme = config["default_theme"]
     orientation = config["orientation"]
     web = target == "WebGL"
@@ -101,12 +101,18 @@ def publish(workspace, config, target):
     remote = workspace / "dist" / cdn / "BuyuArt"
     if web:
         if not (output / "index.html").is_file() or not all(
-            any((output / "Build").glob("*." + ext)) for ext in ("wasm.br", "data.br", "loader.js", "framework.js.br")
+            any(p.stat().st_size > 0 for p in (output / "Build").glob("*." + ext))
+            for ext in ("wasm.br", "data.br", "loader.js", "framework.js.br")
         ):
             raise RuntimeError("missing WebGL executable or compressed payload")
         fit_desktop_canvas(output, orientation)
-        size = sum(p.stat().st_size for p in output.rglob("*") if p.is_file())
-        print(f"WebGL initial package: {size:,} bytes ({size / 2**20:.3f} MiB)", flush=True)
+        if practice:
+            entry = workspace / "dist" / ("practice-" + theme)
+            install_practice(workspace, output, entry)
+            publish_tree(entry, ROOT / "dist" / entry.name)
+            publish_tree(entry, ROOT / "buyu-client/Builds/WebGL-Practice")
+        size = tree_size(output)
+        print(f"Full Unity WebGL: {size:,} bytes ({size / 2**20:.3f} MiB)", flush=True)
     elif not (output / "BuyuClient.exe").is_file():
         raise RuntimeError("missing desktop player")
     elif not config["cdn_base_url"]:
@@ -145,6 +151,7 @@ def main():
     parser.add_argument("--orientation", choices=ORIENTATIONS)
     parser.add_argument("--locked", action="store_true")
     parser.add_argument("--playmode", action="store_true")
+    parser.add_argument("--practice", action="store_true", help="Stage the standalone landscape practice entry")
     args = parser.parse_args()
     config = json.loads(CONFIG.read_text("utf-8-sig"))
     for field in ("default_theme", "orientation"):
@@ -152,6 +159,8 @@ def main():
             config[field] = getattr(args, field)
     if args.locked:
         config["allow_runtime_theme_switch"] = False
+    if args.practice and (args.playmode or args.target != "WebGL" or config["orientation"] == "portrait"):
+        parser.error("Practice needs WebGL with the landscape loading screen")
     if not args.unity.is_file():
         raise SystemExit("Set UNITY_EDITOR_PATH to the Unity editor executable")
     if not args.playmode and args.target == "WebGL" and not (args.unity.parent / "Data/PlaybackEngines/WebGLSupport").is_dir():
@@ -160,7 +169,7 @@ def main():
     (ROOT / "logs").mkdir(exist_ok=True)
     log = ROOT / "logs" / f"player-{args.target}-{config['default_theme']}-{config['orientation']}.log"
     with tempfile.TemporaryDirectory(prefix="player-", dir=ROOT / "tmp") as work:
-        client = stage(Path(work), config)
+        client = stage(Path(work), config, args.practice)
         if args.playmode:
             smoke(Path(work), args.unity, config)
             return
@@ -169,7 +178,7 @@ def main():
                         "-buildTarget", args.target, "-GameTheme", config["default_theme"],
                         "-executeMethod", "BuyuClient.Editor.BuyuPackagePlayerBuild.Build", "-logFile", str(log)],
                        check=True, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-        publish(Path(work), config, args.target)
+        publish(Path(work), config, args.target, args.practice)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ param(
     [string]$Target = "WebGL",
     [string]$UnityExe = $env:UNITY_EDITOR_PATH,
     [switch]$Locked,
-    [switch]$PlayMode
+    [switch]$PlayMode,
+    [switch]$Practice
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,5 +41,6 @@ if ($DefaultTheme -and $DefaultTheme -ne 'all') { $arguments += @('--default-the
 if ($Orientation) { $arguments += @('--orientation', $Orientation) }
 if ($Locked) { $arguments += '--locked' }
 if ($PlayMode) { $arguments += '--playmode' }
+if ($Practice) { $arguments += '--practice' }
 & python @arguments
 if ($LASTEXITCODE -ne 0) { throw "Build or release check failed ($LASTEXITCODE). See logs/ and the reported package size." }

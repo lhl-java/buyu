@@ -37,6 +37,8 @@ def main():
     block_bytes = 0
     frames = 0
     actions = []
+    requests = []
+    player_files = {}
     share = os.environ.get("BUYU_TEST_DUEL", "") if args.route == "duel" else ""
     join_room = None
     clock_start = None
@@ -57,6 +59,10 @@ def main():
                 block_bytes += int(response.headers.get("content-length", 0))
         if path.endswith(".br") and response.headers.get("content-encoding") != "br":
             errors.append("missing Brotli header " + path)
+        if "/Build/" in path:
+            if path in player_files:
+                errors.append("duplicate player request " + path)
+            player_files[path] = int(response.headers.get("content-length", 0))
         if path.endswith(".wasm.br") and not response.headers.get("content-type", "").startswith("application/wasm"):
             errors.append("wrong WebAssembly MIME " + path)
         if path.endswith("/login") and response.ok and response.request.method == "POST":
@@ -139,13 +145,40 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("dialog", lambda d: (errors.append(d.message), d.dismiss()))
             page.on("response", observe)
+            page.on("request", lambda r: requests.append(urlsplit(r.url).path))
             page.on("requestfailed", lambda r: errors.append(f"{r.failure} {urlsplit(r.url).path}"))
             started = time.monotonic()
             page.goto(base + "/?mute=1&server=" + quote(args.server, safe=""), timeout=90000)
+            practice = page.locator("#practice")
+            has_practice = practice.count() > 0
+            if has_practice:
+                page.locator("#practice[data-ready]").wait_for(timeout=30000)
+                page.screenshot(path=str(logs / "webgl-practice.png"))
+                page.locator("#aim").click()
+                page.mouse.click(100, 300)
+                if page.locator("#hits").inner_text() != "0 / 6":
+                    errors.append("miss did not end the streak")
+                for n in range(1, 7):
+                    page.locator("#aim").click()
+                    if page.locator("#hits").inner_text() != f"{n} / 6":
+                        errors.append("missing hit")
+                if (logged_in or frames or errors or packages or player_files or
+                        any(p.startswith(("/Build/", "/api/", "/StreamingAssets/")) for p in requests)):
+                    raise SystemExit("Unexpected traffic before player consent " + str(errors))
+                print("Practice 6/6, no player, art package, account or room activity", flush=True)
+                page.locator("#enter").click()
+                practice.wait_for(state="detached", timeout=90000)
             end = time.monotonic() + args.timeout
             while time.monotonic() < end and not logged_in and not errors:
                 page.wait_for_timeout(500)
             page.wait_for_timeout(1500)
+            if len(player_files) != 4 or not all(player_files.values()):
+                errors.append("incomplete Unity payload")
+            if has_practice:
+                if (not page.evaluate("globalThis.buyuBootPng?.every(x => x === null)") or
+                        any(requests.count("/" + p) != 1 for p in ("loading-shell-empty.png", "progress-fill.png"))):
+                    errors.append("Unity did not reuse both entry PNGs")
+                print(f"Unity payload after consent {sum(player_files.values()):,} bytes", flush=True)
             for width, height in [(1024, 640), (1600, 720), (1280, 720)]:
                 page.set_viewport_size({"width": width, "height": height})
                 page.wait_for_timeout(350)
