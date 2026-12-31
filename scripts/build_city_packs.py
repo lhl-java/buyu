@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 THEMES = ("dao_q", "coc_cartoon", "native")
 ORIENTATIONS = ("both", "portrait", "landscape")
 CONFIG = ROOT / "config/theme_build_config.json"
+FEATURES = {"codex": "灵鱼图鉴", "events": "灵海寻宝", "profile": "护法名将",
+            "cannons": "炮台", "shop": "商城"}
 BLOCK_LIMIT = 4 * 1024 * 1024
 BOOT_ART = ("assets/ui/hud/progress-fill.png", "assets/ui/ui-fidelity-v4/loading-shell-empty.png")
 
@@ -69,17 +71,29 @@ def classify(path, config, fish):
     if category == "scenes":
         sea = next(c["sea"] for c in config["cities"] if actor == "scene-" + c["stage"])
         return ("common", (sea,))
-    # Cannon seats are built with the lobby and need one static shield frame.
-    if category == "fx" and path != "assets/fx/fx-guard/frame-06.png":
+    # Build the table only on first entry. Every sea shares the same battle blocks.
+    if path.startswith(("assets/fx/", "assets/cannons/projectiles/", "assets/ui/multiplayer-v",
+                        "assets/ornaments/multiplayer-v", "assets/ui/gameplay-v5/",
+                        "assets/ui/spring-festival-v1/sword-launch-btn-",
+                        "assets/ui/ui-fidelity-v4/settlement-mascot-")):
         return ("common", tuple(fish))
-    # The harbor codex reads swim frame zero only. A sea gets its complete clips
-    # and stills, sharing blocks with other seas that contain the same species.
-    if category == "fish" or (category == "animations" and actor != "dao-child"
-                              and not path.endswith("/swim/frame-00.png")):
+    if category == "illustrations":
+        return ("common", ("events",))
+    if (category == "characters" and actor.startswith("classics-") and not path.endswith("-portrait.png")
+            or category == "animations" and actor == "dao-child" and parts[3] != "celebrate"):
+        return ("common", ("profile",))
+    if path.startswith("assets/ui/ui-fidelity-v6/cannon-hero-"):
+        return ("common", ("cannons",))
+    if path.startswith("assets/ui/ui-fidelity-v6/shop-"):
+        return ("common", ("shop",))
+    if category == "fish" or (category == "animations" and actor != "dao-child"):
         species = int((parts[-1] if category == "fish" else actor).split("-")[0])
         seas = tuple(sea for sea, indices in fish.items() if species in indices)
         if not seas:
             raise ValueError(f"no sea for {actor}")
+        # Preview PNGs are shared with the exact seas that use these clips.
+        if category == "animations" and path.endswith("/swim/frame-00.png"):
+            seas += ("codex",)
         return ("common", seas)
     return ("common", (0,))
 
@@ -141,7 +155,7 @@ def build(config, out, source=ROOT):
         if key and key[0] in ("common", *themes):
             groups[key].append(path)
     packs = defaultdict(list)
-    for (owner, seas), files in sorted(groups.items()):
+    for (owner, seas), files in sorted(groups.items(), key=lambda item: str(item[0])):
         blocks = list(export_blocks(files, source / "buyu-image/buyu-image", out, hashes))
         for theme in themes if owner == "common" else (owner,):
             for sea in seas:
@@ -161,7 +175,16 @@ def build(config, out, source=ROOT):
             cities.append(item)
             if sea == 0:
                 index.append(dict(item, id="pack_theme_" + theme, main=pack_id))
-    city_sha = write_json(out / "city_pack_catalog.json", dict(cities=cities))
+    features = []
+    for key, name in FEATURES.items():
+        blocks = packs[default, key]
+        pack_id = "pack_feature_" + key
+        if not blocks or not all(packs[t, key] == blocks for t in themes):
+            raise ValueError("expected shared feature pack " + key)
+        sha = write_json(out / (pack_id + ".json"), dict(id=pack_id, blocks=blocks))
+        features.append(dict(id=pack_id, feature=key, name=name, sha256=sha,
+                             size=sum(b["size"] for b in blocks)))
+    city_sha = write_json(out / "city_pack_catalog.json", dict(cities=cities, features=features))
     catalog = {k: v for k, v in config.items() if k != "cities"}
     catalog.update(themes=index, city_catalog_sha256=city_sha,
                    sea_species=[dict(sea=sea, indices=sorted(ids)) for sea, ids in fish.items()])

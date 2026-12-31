@@ -123,8 +123,37 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         var art = new BuyuArtCatalog();
         var gate = new CityPackageGate(canvas.transform, art, (_, _) => { });
         yield return gate.Ensure(theme, CityPackageGate.Harbor, null);
-        ctrl.VisualAuditOpenEncyclopediaModal();
-        yield return null;
+        var panels = (BuyuMetaPanelsController)typeof(BuyuOnlineGameController)
+            .GetField("_panels", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .GetValue(ctrl);
+        var liveGate = (ICityPackageGate)typeof(BuyuOnlineGameController)
+            .GetField("_cityGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .GetValue(ctrl);
+        Check(GameObject.Find("FishingTable") == null &&
+              !BuyuArtLoader.Available("assets/ui/multiplayer-v1/ice-frost-screen.png") &&
+              !BuyuArtLoader.Available("assets/illustrations/event-banner.png") &&
+              Array.TrueForAll(art.Database.clips, c => c.action != "swim" || !BuyuArtLoader.Available(c.frames[0].file)),
+              "no table, event or fish preview on boot");
+        IEnumerator OpenFeature(string key, Action open, bool cancel = false)
+        {
+            open();
+            while (Button("primary") == null && liveGate.Busy) yield return null;
+            Check(!liveGate.HasFeature(key) && Button("primary") != null, "first prompt " + key);
+            Button(cancel ? "secondary" : "primary").OnSubmit(new BaseEventData(EventSystem.current));
+            while (liveGate.Busy) yield return null;
+            yield return null;
+            Check(liveGate.HasFeature(key) != cancel && !failed, (cancel ? "cancel " : "mount ") + key);
+            if (cancel) yield break;
+            ctrl.VisualAuditCloseModals();
+            yield return null;
+            open();
+            Check(!liveGate.Busy && Button("primary") == null, "reopen without download " + key);
+            yield return null;
+        }
+        yield return OpenFeature("codex", ctrl.VisualAuditOpenEncyclopediaModal, true);
+        Check(!BuyuArtLoader.Available(art.FishSwimClips[0].frames[0].file), "cancel kept lobby");
+        yield return OpenFeature("codex", ctrl.VisualAuditOpenEncyclopediaModal);
+        Check(GameObject.Find("FishBig") != null, "codex visible after download");
         Check(art.FishSwimClips.Count == 36 && Array.TrueForAll(art.Database.clips,
             c => c.action != "swim" || (BuyuArtLoader.Available(c.frames[0].file)
                 && !BuyuArtLoader.Available(c.frames[1].file))), "codex previews only");
@@ -137,6 +166,18 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         yield return null;
         Capture("lobby-portrait", 1080, 1920);
         manager.SetOrientation(UiOrientation.Landscape);
+        yield return OpenFeature("events", () => panels.OpenEventsPanel());
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("profile", () => panels.OpenProfilePanel());
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("cannons", () => panels.OpenCannonsPanel());
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("shop", ctrl.VisualAuditOpenShopModal);
+        ctrl.VisualAuditCloseModals();
+        yield return null;
         bool entered = false;
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -257,9 +298,6 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
               "normal report has no invented duel code");
         ctrl.VisualAuditCloseModals();
         yield return null;
-        var panels = (BuyuMetaPanelsController)typeof(BuyuOnlineGameController)
-            .GetField("_panels", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-            .GetValue(ctrl);
         foreach (bool win in new[] { true, false })
         {
             long paid = win ? 2600 : 1800;

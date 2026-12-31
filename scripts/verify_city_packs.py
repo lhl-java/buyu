@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 from urllib.request import urlopen
 
-from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, ROOT, THEMES, classify, digest, zones
+from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, FEATURES, ROOT, THEMES, classify, digest, zones
 
 
 def verify(url, source=ROOT):
@@ -21,7 +21,9 @@ def verify(url, source=ROOT):
     boot = json.loads(get("package-bootstrap.json"))
     catalog = json.loads(get("theme_catalog.json", boot.pop("sha256")))
     assert catalog == boot
-    cities = json.loads(get("city_pack_catalog.json", catalog["city_catalog_sha256"]))["cities"]
+    index = json.loads(get("city_pack_catalog.json", catalog["city_catalog_sha256"]))
+    cities, features = index["cities"], index["features"]
+    assert len(features) == len(FEATURES) and {f["feature"] for f in features} == set(FEATURES)
     themes = THEMES if boot["allow_runtime_theme_switch"] else (boot["default_theme"],)
     assert {t["id"] for t in catalog["themes"]} == {"pack_theme_" + t for t in themes}
     assert len(cities) == len(themes) * 5
@@ -42,15 +44,7 @@ def verify(url, source=ROOT):
     animation_paths = set.union(*clips.values())
     harbor = {}
     classified = {p: classify(p, cfg, fish) for p in paths}
-    seen = set()
-    for city in cities:
-        theme, sea = city["theme"], city["sea"]
-        assert theme in themes and (sea == 0 or sea in fish) and (theme, sea) not in seen
-        assert city["id"] == f"pack_{theme}_city_{cfg['cities'][sea]['id']}"
-        seen.add((theme, sea))
-        if sea == 0:
-            theme_pack = next(t for t in boot["themes"] if t["theme"] == theme)
-            assert theme_pack["sha256"] == city["sha256"] and theme_pack["main"] == city["id"]
+    def read_pack(city):
         pack = json.loads(get(city["id"] + ".json", city["sha256"]))
         assert pack["id"] == city["id"] and sum(b["size"] for b in pack["blocks"]) == city["size"]
         available = set()
@@ -73,21 +67,45 @@ def verify(url, source=ROOT):
                 downloaded[sha] = entries
             assert available.isdisjoint(downloaded[sha])
             available.update(downloaded[sha])
+        return available
+
+    for item in features:
+        key = item["feature"]
+        assert item["id"] == "pack_feature_" + key
+        available = read_pack(item)
+        assert available == {p for p, k in classified.items() if k and key in k[1]}
+        assert available & animation_paths == (thumbnails if key == "codex" else set())
+    seen = set()
+    for city in cities:
+        theme, sea = city["theme"], city["sea"]
+        assert theme in themes and (sea == 0 or sea in fish) and (theme, sea) not in seen
+        assert city["id"] == f"pack_{theme}_city_{cfg['cities'][sea]['id']}"
+        seen.add((theme, sea))
+        if sea == 0:
+            theme_pack = next(t for t in boot["themes"] if t["theme"] == theme)
+            assert theme_pack["sha256"] == city["sha256"] and theme_pack["main"] == city["id"]
+        available = read_pack(city)
         expected = {p for p, key in classified.items() if key and key[0] in ("common", theme) and sea in key[1]}
         assert expected == available, (city["id"], expected ^ available)
         assert available.isdisjoint(BOOT_ART)
         if sea == 0:
-            assert available & animation_paths == thumbnails
+            assert not available & animation_paths
+            assert not any(p.startswith(("assets/illustrations/", "assets/ui/multiplayer-",
+                                         "assets/animations/dao-child/idle/", "assets/fx/")) for p in available)
             assert not any(p.startswith("assets/fish/") for p in available)
             harbor[theme] = available
         else:
             assert available.isdisjoint(harbor[theme])
-            assert available & animation_paths == set.union(*(clips[i] for i in fish[sea])) - thumbnails
+            assert available & animation_paths == set.union(*(clips[i] for i in fish[sea]))
             assert all(p in available or p in harbor[theme] for p in paths if p.startswith("assets/fx/"))
         stages = {p.split("/")[2] for p in available if p.startswith("assets/scenes/")}
         assert stages == {0: {"scene-harbor"}, 1: {"scene-shallow"}, 2: {"scene-coral"},
                           3: {"scene-deep"}, 4: {"scene-palace"}}[sea]
-    print(f"Verified {len(seen)} packs, {len(downloaded)} blocks, "
+    # A PNG may belong to several manifests, always by reference to the same block.
+    originals = set.union(*downloaded.values())
+    assert len(originals) == sum(map(len, downloaded.values()))
+    assert originals == {p for p, k in classified.items() if k and k[0] in ("common", *themes)}
+    print(f"Verified {len(seen)} cities, {len(features)} features, {len(downloaded)} blocks, "
           f"{sum(map(len, downloaded.values()))} original PNGs")
 
 

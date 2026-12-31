@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu）全栈研发进度、十维规范与换电脑无缝接续总表
 
-> **本轮验收**　Codex 维护。网页练习包 3.883 MiB，进入仙港另载 14.279 MiB 的 Unity 播放器和主城资源。完整 WebGL 目录 18.161 MiB，未通过 4 MiB 发布门槛。已验证挑战战报与两套本机 HTTPS/WSS 反代。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　仙港默认资源从 82.17 MiB 降至 44.776 MiB，五个功能包按需加载，隔离项目 PlayMode 已通过。完整 Unity WebGL 上次直启为 18.097 MiB，仍禁止发布。练习包不计入达标判定。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > 本文件（`HANDOFF_PROGRESS.md`）与 [AGENTS.md](AGENTS.md)、[README.md](README.md) 随仓实时同步维护。全仓代码、配置、脚本、Submodule URL（`../<repo>.git`）与图片 `.generation.json` 回执**一律采用仓库相对路径**，零本机盘符、零明文 API Key。换任意新电脑执行 `git clone --recurse-submodules https://github.com/lhl-java/buyu.git` + `.\scripts\init-workspace.ps1` + `codex login` 后，按下文核验构建模块、依赖和技能清单。
 
