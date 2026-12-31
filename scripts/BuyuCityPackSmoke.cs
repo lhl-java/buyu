@@ -256,6 +256,31 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
               !Array.Exists(FindObjectsByType<BuyuRegisteredControl>(), b => b.name.Contains("复制挑衅码")),
               "normal report has no invented duel code");
         ctrl.VisualAuditCloseModals();
+        yield return null;
+        var panels = (BuyuMetaPanelsController)typeof(BuyuOnlineGameController)
+            .GetField("_panels", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .GetValue(ctrl);
+        foreach (bool win in new[] { true, false })
+        {
+            long paid = win ? 2600 : 1800;
+            long score = win ? 8700 : 1200;
+            var blitz = new BuyuClient.Net.BlitzSettleResultDto
+            {
+                final_score = score, target_score = 1200, beat_challenger = win, challenger_name = "出题人",
+                leisure_reward_coins = paid, duel_code = "PK6ABC",
+            };
+            panels.OpenSettlementPanel(new BuyuClient.Proto.Fishing.FishingLeaveTableResponse { CoinsWon = 9988 },
+                null, blitz);
+            yield return null;
+            bool Contains(string text) => Array.Exists(FindObjectsByType<Text>(), t => t.text == text);
+            Check(Contains($"休闲灵币 ×{paid:N0}") && !Contains($"灵币 ×{9988:N0}") &&
+                  Contains($"{score:N0} 分") && Contains($"{1200:N0} 分") &&
+                  Contains(win ? "挑战目标 · 已超越" : "挑战目标 · 平分") &&
+                  GameObject.Find("Btn_secondary_复制挑衅码 PK6ABC") != null,
+                  win ? "duel victory displays wallet credit" : "tied duel displays wallet credit");
+            ctrl.VisualAuditCloseModals();
+            yield return null;
+        }
         BuyuInteractiveTutorialOverlay.MarkLocalAndCloudState(done);
         Debug.Log("[CityQA] finished errors=" + failed);
         EditorApplication.Exit(failed ? 1 : 0);
