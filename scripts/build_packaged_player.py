@@ -9,7 +9,7 @@ from pathlib import Path
 
 from build_city_packs import BOOT_ART, CONFIG, ORIENTATIONS, ROOT, THEMES, build
 from verify_city_packs import verify
-from webgl_entry import MAX_BOOT, install as install_practice, size as tree_size
+from webgl_entry import MAX_BOOT, install as install_practice, pin_web_gateway, size as tree_size
 
 
 def boot_art(art, resources):
@@ -106,6 +106,7 @@ def publish(workspace, config, target, practice=False):
         ):
             raise RuntimeError("missing WebGL executable or compressed payload")
         fit_desktop_canvas(output, orientation)
+        pin_web_gateway(output)
         if practice:
             entry = workspace / "dist" / ("practice-" + theme)
             install_practice(workspace, output, entry)

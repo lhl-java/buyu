@@ -69,6 +69,25 @@ def check(folder, channel):
                 page.locator("#enter").click()
                 page.locator("#practice[data-ready]").wait_for(timeout=15000)
                 print("Corrupt bootstrap rejected, retry passed")
+                page.close()
+
+                # Simulate a deployed HTTPS origin. Serve the entry locally, with
+                # no external requests or test certificates in the desktop profile.
+                page = browser.new_page()
+                origin = "https://buyu.invalid:8443"
+                def local(route):
+                    path = urlsplit(route.request.url).path
+                    if route.request.url.startswith(origin + "/") and path in files | {"/"}:
+                        route.fulfill(path=folder / (path[1:] or "index.html"))
+                    else:
+                        route.abort()
+                page.route("**/*", local)
+                page.goto(origin + "/?room=123456&server=unused&SERVER=unused#share")
+                page.locator("#practice[data-ready]").wait_for(timeout=20000)
+                actual = page.evaluate("Array.from(new URL(location.href).searchParams)")
+                if actual != [["room", "123456"], ["server", origin]] or urlsplit(page.url).fragment != "share":
+                    raise RuntimeError("HTTPS gateway or invitation URL mismatch")
+                print("HTTPS gateway pinned to page origin, invitation retained")
                 browser.close()
         finally:
             server.shutdown()

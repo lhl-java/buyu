@@ -19,6 +19,25 @@ def replace_once(html, before, after):
     return html.replace(before, after)
 
 
+def pin_web_gateway(output):
+    # Unity reads the gateway from Application.absoluteURL. The deployment
+    # templates expose it on the same HTTPS origin. Preserve invitations.
+    index = output / "index.html"
+    html = index.read_text("utf-8")
+    script = """<script id="buyu-gateway">
+    if (location.protocol === "https:") {
+      const url = new URL(location.href);
+      for (const key of [...url.searchParams.keys()]) {
+        if (key.trim().toLowerCase() === "server") url.searchParams.delete(key);
+      }
+      url.searchParams.append("server", url.origin);
+      history.replaceState(history.state, "", url);
+    }
+    </script>"""
+    if 'id="buyu-gateway"' not in html:
+        index.write_bytes(replace_once(html, "</head>", script + "\n  </head>").encode())
+
+
 def install(workspace, output, entry):
     """Use Unity's own template settings, but delay loader creation until consent."""
     from fontTools import subset
