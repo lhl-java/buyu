@@ -1,6 +1,6 @@
 # 灵海仙渔 (`lhl-java/buyu`) · 全平台多人联机捕鱼 & 一端三风格（横竖屏独立 UI）总控仓库
 
-> **本轮验收**　Codex 已接手工程。Chrome 联机进桌、Unity 分包与引导事件测试通过。WebGL 首包为 18.595 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　Codex 已接手工程。工坊码与同图挑衅码通过战斗服重启恢复测试。Chrome 联机进桌、Unity 分包与引导事件测试通过。WebGL 首包为 18.595 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 本仓库作为总控父仓，通过 4 个独立相对路径 Git Submodule（`../<repo>.git`）彻底解耦 **Git LFS 美术与三风格横竖屏资产、Unity 跨全平台客户端、独立多人实时捕鱼战斗服、纯净上游平台服底座**，支持跨端同桌联机、一端三风格（`dao_q` / `coc_cartoon` / `native`）与横屏/竖屏两套独立 UI（每 UI 各自显式锚点契约）、Unity `SpriteAtlas V2` 图集 Icon 模式、快慢双脑拟人 PVE（含最新免费大模型免重启热换）、零说教 45 秒互动引导与零 Pay-to-Win 良心商业化体系。
 
