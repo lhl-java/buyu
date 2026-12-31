@@ -10,7 +10,7 @@
 
 - `buyu-fishing-server/internal/room/catalog.go`（36 规范鱼种倍率与 `BaseRate`、4 大海域配置、技能炮倍缩放消耗）
 - `buyu-fishing-server/internal/room/manager.go`（`TargetRTP = 0.95`、`capCaptureProb` 收益封顶、狂暴/共斗/悬赏/Boss 共斗奖池）
-- `buyu-fishing-server/internal/room/casual_modes_v5.go`（一网打尽组合圈鱼、青龙蓄能激光炮锁定捕获炮倍、玄涡黑洞蟹、肉鸽 3 选 1 免费临时词条、龙宫砸金蛋 3 轮免费连环彩蛋）
+- `buyu-fishing-server/internal/room/casual_modes_v5.go`（一网打尽组合圈鱼、青龙蓄能激光炮锁定捕获炮倍、玄涡黑洞蟹、捕获里程碑触发的三选一免费临时词条、龙宫砸金蛋 3 轮免费连环彩蛋）
 - `buyu-fishing-server/internal/player/rotation.go` & `monetization.go`（4 免费海印、5 行周潮汐、`combat_bonus == 0` 硬红线）
 - `scripts/simulate_balance_mc.py`（10,000 局确定性 Python 蒙特卡洛仿真脚本，Seed = `20261228`）
 
@@ -21,11 +21,11 @@
 ### 1. 异常定位（调优前基线）
 调优前万局仿真暴露出两项核心体验问题：
 1. **普通鱼裸表 `BaseRate × Multiplier` 普遍虚高（`1.0883 ~ 1.1656`）**：导致 `avg_clamped_shot_ratio = 100.0%`——即便没有任何增益，每一发子弹都会触发 `capCaptureProb` 硬削平，削弱了狂暴、炮台强化与同桌羁绊的正反馈体感。
-2. **肉鸽局内词条首档里程碑（15 条）在深海/龙宫高倍场偏晚**：万局仿真显示单局 180 发平均捕获 `11.5~11.7` 条鱼，高倍场玩家前 2 分钟不易体验到免费 3 选 1 词条爽点。
+2. **捕鱼局内词条首档里程碑（15 条）在深海/龙宫高倍场偏晚**：万局仿真显示单局 180 发平均捕获 `11.5~11.7` 条鱼，高倍场玩家前 2 分钟不易体验到免费 3 选 1 词条爽点。
 
 ### 2. 落地补丁
 - **`buyu-fishing-server/internal/room/catalog.go`**：将 33 种非 Boss 鱼裸表 `BaseRate × Multiplier` 平滑校准至 **`0.85（浅海小鱼）→ 0.80（龙宫高倍大鱼）`** 梯度，使常规射击在自然区间运行、叠加狂暴/羁绊/海印后平滑抬升至 `TargetRTP = 0.95` 上限。
-- **`buyu-fishing-server/internal/room/casual_modes_v5.go` & `manager.go`**：将免费局内肉鸽 3 选 1 触发里程碑调优为 **`10 / 24 / 42` 条捕获（或击破 Boss 立即触发）**，确保浅海与龙宫玩家均在 1~3 分钟内获得首轮免费词条选择。
+- **`buyu-fishing-server/internal/room/casual_modes_v5.go` & `manager.go`**：将捕鱼局内免费三选一词条的触发里程碑调优为 **`10 / 24 / 42` 条捕获（或击破 Boss 立即触发）**，确保浅海与龙宫玩家均在 1~3 分钟内获得首轮免费词条选择。
 
 ### 3. 万局实测总览对照（10,000 Sessions, 180 Shots + 1 Co-op Boss / Session）
 
