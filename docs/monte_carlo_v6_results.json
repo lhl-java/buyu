@@ -2,7 +2,7 @@
   "sessions": 10000,
   "seed": 20261229,
   "target_rtp": 0.95,
-  "combat_bonus_all_cosmetics_and_pets": 0,
+  "catalog_check": "ValidateEthicalMonetizationInvariants passed",
   "raw_catalog_by_sea": {
     "青澜浅海": {
       "count": 18,

@@ -6,7 +6,7 @@ and mirrors manager.go / casual_modes_v5.go formulas (TargetRTP cap, Fever, Sea 
 Faction Bonds, Special Fishes, Bosses, Rogue Perks, Golden Egg Mini-Game).
 
 Usage:
-  python scripts/simulate_balance_mc.py --sessions 10000 --seed 20261228
+  python scripts/simulate_balance_mc.py --sessions 10000 --seed 20261229
 """
 
 import argparse
@@ -15,6 +15,8 @@ import math
 import pathlib
 import random
 import re
+import subprocess
+import sys
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -234,9 +236,19 @@ def simulate_session(rng, species, target_rtp, sea, seal_id, bond_id, shots=180)
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", type=int, default=10000)
-    ap.add_argument("--seed", type=int, default=20261228)
+    ap.add_argument("--seed", type=int, default=20261229)
     ap.add_argument("--json-out", type=str, default="")
     args = ap.parse_args()
+    if args.sessions < 100:
+        ap.error("at least 100 sessions are needed for percentile comparisons")
+    # Fail closed if the real catalog invariant fails or the named test disappears.
+    result = subprocess.run(
+        ["go", "test", "-count=1", "-v", "-run", "^TestShopKeyNoLongerPrintsJade$", "./internal/player"],
+        cwd=ROOT / "buyu-fishing-server", stdout=subprocess.PIPE, check=True,
+    )
+    if b"--- PASS: TestShopKeyNoLongerPrintsJade " not in result.stdout:
+        raise RuntimeError("missing ValidateEthicalMonetizationInvariants test")
+
 
     rng = random.Random(args.seed)
     species, target_rtp = load_catalog()
@@ -301,7 +313,7 @@ def main():
         "sessions": args.sessions,
         "seed": args.seed,
         "target_rtp": target_rtp,
-        "combat_bonus_all_cosmetics_and_pets": 0,
+        "catalog_check": "ValidateEthicalMonetizationInvariants passed",
         "raw_catalog_by_sea": sea_raw,
         "overall": {
             **summarize(all_rtps),
@@ -320,9 +332,14 @@ def main():
         "faction_bond_spread_pct": round((max(bond_means) - min(bond_means)) * 100.0, 2),
     }
 
+    sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if args.json_out:
         pathlib.Path(args.json_out).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+    if max(report["sea_seal_spread_pct"], report["faction_bond_spread_pct"]) > 8:
+        raise SystemExit("Balance spread exceeds 8 percentage points")
 
 
 if __name__ == "__main__":
