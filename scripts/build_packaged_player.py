@@ -2,7 +2,6 @@
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -17,19 +16,11 @@ MAX_BOOT = 4 * 1024 * 1024
 def boot_art(art, resources):
     dest = resources / "Boot"
     dest.mkdir(exist_ok=True)
-    for guid, name in (
-        ("67aee15899f7402b99d45ca24dc96f17", "hud/progress-fill.png"),
-        ("50d96bff02b843239182397e62cc64cc", "ui-fidelity-v4/loading-shell-empty.png")
-    ):
+    # Stage original PNG bytes. Texture import would expand the splash to 7.9 MiB
+    # and may rescale non-power-of-two frames before native dimension checks.
+    for name in ("hud/progress-fill.png", "ui-fidelity-v4/loading-shell-empty.png"):
         src = art / "assets/ui" / name
-        shutil.copy(src, dest)
-        # Unity defaults to nearest power-of-two on unconfigured PNGs. Retain
-        # native UPM import settings with a distinct, stable GUID for the local copy.
-        meta = src.with_suffix(".png.meta").read_text("utf-8-sig")
-        meta, n = re.subn(r"(?m)^guid: [0-9a-f]{32}$", "guid: " + guid, meta)
-        if n != 1 or "nPOTScale: 0" not in meta:
-            raise ValueError("expected native resolution metadata for " + name)
-        (dest / (src.name + ".meta")).write_bytes(meta.encode())
+        shutil.copyfile(src, dest / (src.stem + ".bytes"))
 
 
 def stage(stage_root, config):
