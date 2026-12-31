@@ -4,13 +4,32 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 
+// An unchanged IL2CPP executable can take minutes to compress. A previous
+// response is reusable only if it decodes to the entire current byte stream.
+function previousStream(file, raw, limit) {
+  if (!process.argv[3]) return null;
+  const previous = path.join(process.argv[3], path.basename(file));
+  try {
+    const stat = fs.lstatSync(previous);
+    if (!stat.isFile() || stat.size >= limit) return null;
+    const bytes = fs.readFileSync(previous);
+    if (zlib.brotliDecompressSync(bytes, {maxOutputLength: raw.length}).equals(raw)) {
+      console.log("Reusing verified Brotli stream", path.basename(file));
+      return bytes;
+    }
+  } catch (err) {
+    if (err.code !== "ENOENT") console.warn("Skipping unusable previous stream", path.basename(file));
+  }
+  return null;
+}
+
 function repack(file, magic) {
   const original = fs.readFileSync(file);
   const raw = zlib.brotliDecompressSync(original);
   if (!raw.subarray(0, magic.length).equals(Buffer.from(magic))) {
     throw new Error("Unexpected Unity payload in " + file);
   }
-  const result = zlib.brotliCompressSync(raw, {
+  const result = previousStream(file, raw, original.length) || zlib.brotliCompressSync(raw, {
     params: {
       [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
       [zlib.constants.BROTLI_PARAM_LGWIN]: 24,

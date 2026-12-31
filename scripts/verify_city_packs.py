@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 from urllib.request import urlopen
 
-from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, FEATURES, ROOT, THEMES, classify, digest, zones
+from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, FEATURES, ROOT, THEMES, classify, digest, packed_widgets, zones
 
 
 def verify_web_atlas(url, theme, pin=None):
@@ -94,7 +94,9 @@ def verify(url, source=ROOT):
 
     expected_backups = {"assets/ui/" + old + ".png" for old, current in (
         ("table-hud-v2/modal-window-shell-1680x944", "ui-fidelity-v3/modal-window-shell-v3-1680x944"),
-        ("runtime-panel/panel-runtime", "ui-fidelity-v3/compact-dialog-shell-v3")
+        ("runtime-panel/panel-runtime", "ui-fidelity-v3/compact-dialog-shell-v3"),
+        ("panels/list-row", "ui-fidelity-v3/row-clean-ivory"),
+        ("panels/panel-compact", "ui-fidelity-v3/detail-panel-ivory")
     ) if {"assets/ui/" + old + ".png", "assets/ui/" + current + ".png"} <= paths}
     if expected_backups:
         assert index["fallbacks"]["id"] == "pack_fallbacks"
@@ -109,12 +111,21 @@ def verify(url, source=ROOT):
         assert read_pack(index["icon_sources"]) == icons
     else:
         assert "icon_sources" not in index
+    widgets = packed_widgets(db, cfg)
+    if widgets:
+        assert boot["atlas_widgets"] == sorted(widgets.values())
+        assert index["widget_sources"]["id"] == "pack_widget_sources"
+        assert read_pack(index["widget_sources"]) == set(widgets)
+    else:
+        assert "widget_sources" not in index and "atlas_widgets" not in boot
+    medals = {"assets/ornaments/medal-silver.png", "assets/ornaments/medal-bronze.png"}
     for item in features:
         key = item["feature"]
         assert item["id"] == "pack_feature_" + key
         available = read_pack(item)
         assert available == {p for p, k in classified.items() if k and key in k[1]}
         assert available & animation_paths == (thumbnails if key == "codex" else set())
+        assert available & medals == (medals if key == "ranking" else set())
         if key == "rooms":
             assert available == {"assets/" + c["barrelAssetId"] + ".png" for c in db["cannons"]}
     seen = set()
@@ -128,9 +139,17 @@ def verify(url, source=ROOT):
             assert theme_pack["sha256"] == city["sha256"] and theme_pack["main"] == city["id"]
         available = read_pack(city)
         expected = {p for p, key in classified.items() if key and key[0] in ("common", theme) and sea in key[1]}
+        if sea == 0:
+            if theme == boot["default_theme"]:
+                expected.difference_update(widgets)
+                assert available.isdisjoint(widgets)
+            else:
+                assert set(widgets) <= available
         assert expected == available, (city["id"], expected ^ available)
         assert available.isdisjoint(BOOT_ART)
         if sea == 0:
+            assert "assets/ui/ui-fidelity-v3/table-pill-jade.png" in available, "missing cannon badge source"
+            assert available.isdisjoint(medals)
             assert available & icons == (set() if cfg.get("packed_icons") else icons)
             assert not any(p.startswith(("assets/cannons/", "assets/characters/dao-child/")) for p in available)
             assert not available & animation_paths
@@ -139,6 +158,7 @@ def verify(url, source=ROOT):
             assert not any(p.startswith("assets/fish/") for p in available)
             harbor[theme] = available
         else:
+            assert medals <= available
             assert available.isdisjoint(harbor[theme])
             assert available & animation_paths == set.union(*(clips[i] for i in fish[sea]))
             assert all(p in available for p in paths if p.startswith(("assets/fx/", "assets/cannons/")))

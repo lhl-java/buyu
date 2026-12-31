@@ -65,7 +65,7 @@ def stage(stage_root, config, practice=False):
     return client
 
 
-def prepare_webgl(client):
+def prepare_webgl(client, *, practice=False):
     """Only change the disposable player project. Desktop and PlayMode keep their modules."""
     if client.resolve() == (ROOT / "buyu-client").resolve():
         raise ValueError("WebGL stripping requires an isolated project")
@@ -78,6 +78,20 @@ def prepare_webgl(client):
         manifest["dependencies"].pop("com.unity.modules." + name, None)
     path.write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     shutil.copyfile(ROOT / "scripts/webgl-link.xml", client / "Assets/link.xml")
+
+    if practice:
+        # The separate practice installer reads the two original boot hashes after compilation.
+        return
+    # The source catalog has already been checked against the original PNGs by build().
+    # Runtime integrity uses build-pinned catalog and block hashes, not per-frame hashes.
+    catalog = client / "Assets/Resources/Buyu/art-database.json"
+    db = json.loads(catalog.read_text("utf-8-sig"))
+    for asset in db["assets"]:
+        asset.pop("sha256", None)
+    for clip in db["clips"]:
+        for frame in clip["frames"]:
+            frame.pop("sha256", None)
+    catalog.write_bytes(json.dumps(db, ensure_ascii=False, separators=(",", ":")).encode())
 
 
 def record_webgl_dependencies(client, output):
@@ -152,7 +166,8 @@ def publish(workspace, config, target, practice=False):
                     raise ValueError("Direct player must retain original loading art")
         node = shutil.which("node")
         if node:
-            subprocess.run([node, str(ROOT / "scripts/recompress_webgl.cjs"), str(output / "Build")], check=True)
+            subprocess.run([node, str(ROOT / "scripts/recompress_webgl.cjs"), str(output / "Build"),
+                            str(ROOT / "dist" / name / "Build")], check=True)
         else:
             print("Node.js unavailable, retaining Unity's original Brotli streams")
         fit_desktop_canvas(output, orientation)
@@ -229,7 +244,7 @@ def main():
             smoke(Path(work), args.unity, config)
             return
         if args.target == "WebGL":
-            prepare_webgl(client)
+            prepare_webgl(client, practice=args.practice)
         print(f"Unity build log: {log.relative_to(ROOT)}", flush=True)
         subprocess.run([str(args.unity), "-batchmode", "-nographics", "-quit", "-projectPath", str(client),
                         "-buildTarget", args.target, "-GameTheme", config["default_theme"],

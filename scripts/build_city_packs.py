@@ -84,6 +84,9 @@ def classify(path, config, fish):
         return ("common", ("signin",))
     if path == "assets/ui/ui-fidelity-v4/ranking-champion-podium.png":
         return ("common", ("ranking",))
+    # The gold medal also appears on the tasks panel. Only the other two can wait.
+    if path in ("assets/ornaments/medal-silver.png", "assets/ornaments/medal-bronze.png"):
+        return ("common", (*fish, "ranking"))
     # Build the table only on first entry. Every sea shares the same battle blocks.
     if path.startswith(("assets/fx/", "assets/cannons/projectiles/", "assets/ui/multiplayer-v",
                         "assets/characters/dao-child/", "assets/ui/table-hud-v2/top-header-bar",
@@ -145,6 +148,18 @@ def export_blocks(paths, art_root, out, hashes):
         yield publish()
 
 
+def packed_widgets(db, config):
+    # Only the default dao_q atlas is resident. Other themes need the source
+    # PNGs at switch time. The Editor checks each selected sprite before export.
+    if not config.get("packed_icons"):
+        return {}
+    prefixes = ("ui/buttons/", "ui/ui-fidelity-v3/", "ui/monetization-v1/", "ui/tournament-v1/")
+    return {a["file"]: a["id"] for a in db["assets"]
+            if a["id"].startswith(prefixes) and max(a["width"], a["height"]) <= 768
+            # The cannon's two badges use BuyuArtLoader directly, preserving the PNG.
+            and a["id"] not in ("ui/ui-fidelity-v3/right-tactical-dock", "ui/ui-fidelity-v3/table-pill-jade")}
+
+
 def build(config, out, source=ROOT):
     default = config["default_theme"]
     if default not in THEMES or config["orientation"] not in ORIENTATIONS:
@@ -169,12 +184,19 @@ def build(config, out, source=ROOT):
     # fallbacks when its preferred shell is not present in the active catalog.
     backups = {legacy for active, legacy in (
         ("assets/ui/ui-fidelity-v3/modal-window-shell-v3-1680x944.png", "assets/ui/table-hud-v2/modal-window-shell-1680x944.png"),
-        ("assets/ui/ui-fidelity-v3/compact-dialog-shell-v3.png", "assets/ui/runtime-panel/panel-runtime.png")
+        ("assets/ui/ui-fidelity-v3/compact-dialog-shell-v3.png", "assets/ui/runtime-panel/panel-runtime.png"),
+        ("assets/ui/ui-fidelity-v3/row-clean-ivory.png", "assets/ui/panels/list-row.png"),
+        ("assets/ui/ui-fidelity-v3/detail-panel-ivory.png", "assets/ui/panels/panel-compact.png")
     ) if active in paths and legacy in paths}
+    widgets = packed_widgets(db, config)
     groups = defaultdict(list)
     themes = THEMES if config["allow_runtime_theme_switch"] else (default,)
     for path in paths:
         key = ("common", ("fallbacks",)) if path in backups else classify(path, config, fish)
+        if path in widgets:
+            if key != ("common", (0,)):
+                raise ValueError("Only harbor widgets can use the common atlas: " + path)
+            key = ("common", ("widget_sources",))
         if key and key[0] in ("common", *themes):
             groups[key].append(path)
     packs = defaultdict(list)
@@ -183,6 +205,10 @@ def build(config, out, source=ROOT):
         for theme in themes if owner == "common" else (owner,):
             for sea in seas:
                 packs[theme, sea].extend(blocks)
+    if widgets:
+        for theme in themes:
+            if theme != default:
+                packs[theme, 0].extend(packs[theme, "widget_sources"])
     cities, index = [], []
     for theme in themes:
         for city in config["cities"]:
@@ -216,8 +242,14 @@ def build(config, out, source=ROOT):
         blocks = packs[default, "icon_sources"]
         sha = write_json(out / "pack_icon_sources.json", dict(id="pack_icon_sources", blocks=blocks))
         contents["icon_sources"] = dict(id="pack_icon_sources", sha256=sha, size=sum(b["size"] for b in blocks))
+    if widgets:
+        blocks = packs[default, "widget_sources"]
+        sha = write_json(out / "pack_widget_sources.json", dict(id="pack_widget_sources", blocks=blocks))
+        contents["widget_sources"] = dict(id="pack_widget_sources", sha256=sha, size=sum(b["size"] for b in blocks))
     city_sha = write_json(out / "city_pack_catalog.json", contents)
     catalog = {k: v for k, v in config.items() if k != "cities"}
+    if widgets:
+        catalog["atlas_widgets"] = sorted(widgets.values())
     catalog.update(themes=index, city_catalog_sha256=city_sha,
                    sea_species=[dict(sea=sea, indices=sorted(ids)) for sea, ids in fish.items()])
     sha = write_json(out / "theme_catalog.json", catalog)
