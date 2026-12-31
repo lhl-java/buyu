@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu） AI 协作、全栈工程规范与必装游戏开发 Skills 总纲
 
-> **本轮验收**　Codex 已接手工程。工坊码与同图挑衅码通过战斗服重启恢复测试。Chrome 联机进桌、Unity 分包与引导事件测试通过。WebGL 首包为 18.595 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　Codex 已接手工程。工坊码与同图挑衅码通过战斗服重启恢复测试。仙港下载量降至 82.17 MiB，Chrome 四海域联机、Unity 分包和引导事件测试通过。WebGL 首包为 18.098 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > `CLAUDE.md` 通过 `@AGENTS.md` 单行导入本文件，Gemini / Codex / Claude Code / Antigravity / Copilot 共同遵守。换新电脑或新开会话直接以本文件、`README.md` 与 `HANDOFF_PROGRESS.md` 为唯一工程准绳。
 

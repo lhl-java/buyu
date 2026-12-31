@@ -20,6 +20,8 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
     private float deadline;
     private bool failed;
     private Camera cam;
+    private const string Harbor = "assets/scenes/scene-harbor/scene-harbor.png";
+    private const string Shallow = "assets/scenes/scene-shallow/scene-shallow.png";
     private const string Coral = "assets/scenes/scene-coral/scene-coral.png";
     private const string Deep = "assets/scenes/scene-deep/scene-deep.png";
     private const string Palace = "assets/scenes/scene-palace/scene-palace.png";
@@ -55,6 +57,19 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
     {
         if (!ok) throw new InvalidOperationException("[CityQA] Failed " + name);
         Debug.Log("[CityQA] PASS " + name);
+    }
+
+    private static void CheckStock(BuyuArtCatalog art, int sea)
+    {
+        var roster = CityPackageGate.Settings.SpeciesFor(sea);
+        foreach (int index in roster)
+        {
+            var actor = art.ResolveFishActorId((uint)index, null);
+            foreach (var clip in art.Database.clips)
+                if (clip.actorId == actor && !Array.TrueForAll(clip.frames, f => BuyuArtLoader.Available(f.file)))
+                    throw new InvalidOperationException("[CityQA] missing clip " + clip.id);
+        }
+        Check(roster.Length > 0, $"sea {sea} all clips for {roster.Length} species");
     }
 
     private void Capture(string name, int w, int h)
@@ -93,7 +108,7 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         };
         var ctrl = FindAnyObjectByType<BuyuOnlineGameController>();
         while (!ctrl.IsVisualAuditReady) yield return null;
-        Check(BuyuArtLoader.Available("assets/scenes/scene-shallow/scene-shallow.png")
+        Check(BuyuArtLoader.Available(Harbor) && !BuyuArtLoader.Available(Shallow)
               && !BuyuArtLoader.Available(Coral) && !BuyuArtLoader.Available(Deep)
               && !BuyuArtLoader.Available(Palace), "main only");
         ctrl.VisualAuditShowLobby();
@@ -107,7 +122,14 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         var oldOrientation = manager.ActiveOrientation;
         var art = new BuyuArtCatalog();
         var gate = new CityPackageGate(canvas.transform, art, (_, _) => { });
-        yield return gate.Ensure(theme, 1, null);
+        yield return gate.Ensure(theme, CityPackageGate.Harbor, null);
+        ctrl.VisualAuditOpenEncyclopediaModal();
+        yield return null;
+        Check(art.FishSwimClips.Count == 36 && Array.TrueForAll(art.Database.clips,
+            c => c.action != "swim" || (BuyuArtLoader.Available(c.frames[0].file)
+                && !BuyuArtLoader.Available(c.frames[1].file))), "codex previews only");
+        ctrl.VisualAuditCloseModals();
+        yield return null;
         manager.SetOrientation(UiOrientation.Landscape);
         yield return null;
         Capture("lobby-landscape", 1920, 1080);
@@ -133,7 +155,9 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
             yield return null;
             Check(entered == (attempt == 2), "cancel, abort or enter " + attempt);
         }
-        Check(BuyuArtLoader.Available(Coral) && art.LoadSprite("scenes/scene-coral") != null, "coral sprite");
+        Check(BuyuArtLoader.Available(Coral) && art.LoadSprite("scenes/scene-coral") != null
+              && !BuyuArtLoader.Available(Shallow), "coral without shallow");
+        CheckStock(art, 2);
         entered = false;
         yield return gate.Ensure(theme, 2, () => entered = true);
         Check(entered && Button("primary") == null, "second entry without dialog");
@@ -187,6 +211,23 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         if (gate.Busy) Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
         while (gate.Busy) yield return null;
         Check(entered && BuyuArtLoader.Available(Deep) && !BuyuArtLoader.Available(Palace), "retry after repair");
+        CheckStock(art, 3);
+        foreach (int sea in new[] { 1, 4 })
+        {
+            string scene = sea == 1 ? Shallow : Palace;
+            entered = false;
+            StartCoroutine(gate.Ensure(theme, sea, () => entered = true));
+            while (Button("primary") == null && gate.Busy) yield return null;
+            Check(gate.Busy && !entered && !BuyuArtLoader.Available(scene), "consent before sea " + sea);
+            Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+            while (gate.Busy) yield return null;
+            yield return null;
+            Check(entered && BuyuArtLoader.Available(scene), "entered sea " + sea);
+            CheckStock(art, sea);
+            entered = false;
+            yield return gate.Ensure(theme, sea, () => entered = true);
+            Check(entered && Button("primary") == null, "reopen sea " + sea);
+        }
         manager.SetOrientation(oldOrientation);
         bool done = BuyuInteractiveTutorialOverlay.IsAlreadyCompleted(false);
         string action = null;

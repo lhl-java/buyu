@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu）全栈研发进度、十维规范与换电脑无缝接续总表
 
-> **本轮验收**　Codex 已接手工程。工坊码与同图挑衅码通过战斗服重启恢复测试。Chrome 联机进桌、Unity 分包与引导事件测试通过。WebGL 首包为 18.595 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　Codex 已接手工程。工坊码与同图挑衅码通过战斗服重启恢复测试。仙港下载量降至 82.17 MiB，Chrome 四海域联机、Unity 分包和引导事件测试通过。WebGL 首包为 18.098 MiB，超过 4 MiB，禁止发布。实测、缺口、操作步骤见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > 本文件（`HANDOFF_PROGRESS.md`）与 [AGENTS.md](AGENTS.md)、[README.md](README.md) 随仓实时同步维护。全仓代码、配置、脚本、Submodule URL（`../<repo>.git`）与图片 `.generation.json` 回执**一律采用仓库相对路径**，零本机盘符、零明文 API Key。换任意新电脑执行 `git clone --recurse-submodules https://github.com/lhl-java/buyu.git` + `.\scripts\init-workspace.ps1` + `codex login` 后，按下文核验构建模块、依赖和技能清单。
 

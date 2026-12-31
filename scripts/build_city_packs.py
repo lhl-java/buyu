@@ -13,6 +13,7 @@ THEMES = ("dao_q", "coc_cartoon", "native")
 ORIENTATIONS = ("both", "portrait", "landscape")
 CONFIG = ROOT / "config/theme_build_config.json"
 BLOCK_LIMIT = 4 * 1024 * 1024
+BOOT_ART = ("assets/ui/hud/progress-fill.png", "assets/ui/ui-fidelity-v4/loading-shell-empty.png")
 
 
 def digest(data):
@@ -33,10 +34,13 @@ def zones(config):
     source = (ROOT / "buyu-fishing-server/internal/room/catalog.go").read_text("utf-8")
     bounds = re.findall(r'Name:\s*"([^"]+)",\s*MinBet:[^{}]+?MinSpecies:\s*(\d+),\s*'
                         r'MaxSpecies:\s*(\d+),\s*BossIndex:\s*(\d+)', source)
-    if len(bounds) != 4 or [c["sea"] for c in config["cities"]] != [1, 2, 3, 4]:
-        raise ValueError("expected four fishing zones")
+    cities = config["cities"]
+    if (len(bounds) != 4 or [c["sea"] for c in cities] != [0, 1, 2, 3, 4]
+            or cities[0]["id"] != "main" or cities[0]["stage"] != "harbor"
+            or len({c["id"] for c in cities}) != 5 or len({c["stage"] for c in cities}) != 5):
+        raise ValueError("expected a harbor and four distinct fishing zones")
     result = {}
-    for city, (name, lo, hi, boss) in zip(config["cities"], bounds):
+    for city, (name, lo, hi, boss) in zip(cities[1:], bounds):
         if name not in city["name"] or not re.fullmatch("[a-z_]+", city["id"]):
             raise ValueError(f"unknown city or mismatched zone {name}")
         result[city["sea"]] = set(range(int(lo), int(hi) + 1)) | {int(boss)}
@@ -48,9 +52,11 @@ def classify(path, config, fish):
     if parts[0] != "assets" or any(p in ("", ".", "..") or ":" in p or "\\" in p for p in parts):
         raise ValueError(f"bad runtime path {path}")
     category, actor = parts[1:3]
+    if path in BOOT_ART:
+        return None  # Staged in Resources/Buyu/Boot. Never download these a second time.
     if category == "themes":
         if actor == 'shared':
-            return ('common', (1,))
+            return ('common', (0,))
         if actor not in THEMES:
             raise ValueError(f"unregistered theme {actor}")
         if config["orientation"] == "landscape" and "/ui/portrait/" in path:
@@ -59,17 +65,23 @@ def classify(path, config, fish):
         if config["orientation"] == "portrait" and "/ui/landscape/" in path and parts[-1].startswith(
                 ("modal-shell", "top-header", "bottom-dock")):
             return None
-        return (actor, (1,))
-    if category == "scenes" and actor != "scene-harbor":
+        return (actor, (0,))
+    if category == "scenes":
         sea = next(c["sea"] for c in config["cities"] if actor == "scene-" + c["stage"])
         return ("common", (sea,))
-    if category == "animations" and actor != "dao-child" and not path.endswith("/swim/frame-00.png"):
-        species = int(actor.split("-")[0])
+    # Cannon seats are built with the lobby and need one static shield frame.
+    if category == "fx" and path != "assets/fx/fx-guard/frame-06.png":
+        return ("common", tuple(fish))
+    # The harbor codex reads swim frame zero only. A sea gets its complete clips
+    # and stills, sharing blocks with other seas that contain the same species.
+    if category == "fish" or (category == "animations" and actor != "dao-child"
+                              and not path.endswith("/swim/frame-00.png")):
+        species = int((parts[-1] if category == "fish" else actor).split("-")[0])
         seas = tuple(sea for sea, indices in fish.items() if species in indices)
         if not seas:
             raise ValueError(f"no sea for {actor}")
         return ("common", seas)
-    return ("common", (1,))
+    return ("common", (0,))
 
 
 def export_blocks(paths, art_root, out, hashes):
@@ -118,6 +130,10 @@ def build(config, out, source=ROOT):
     rows = db["assets"] + [f for c in db["clips"] for f in c["frames"]]
     paths = {a["file"] for a in rows}
     hashes = {a["file"]: a["sha256"] for a in rows if a.get("sha256")}
+    for path in BOOT_ART:
+        data = (source / "buyu-image/buyu-image" / path).read_bytes()
+        if not data.startswith(b"\x89PNG\r\n\x1a\n") or digest(data) != hashes.get(path):
+            raise ValueError(f"invalid startup PNG: {path}")
     groups = defaultdict(list)
     themes = THEMES if config["allow_runtime_theme_switch"] else (default,)
     for path in paths:
@@ -127,9 +143,8 @@ def build(config, out, source=ROOT):
     packs = defaultdict(list)
     for (owner, seas), files in sorted(groups.items()):
         blocks = list(export_blocks(files, source / "buyu-image/buyu-image", out, hashes))
-        # A city always depends on main. Never repeat any of its blocks in the incremental size.
         for theme in themes if owner == "common" else (owner,):
-            for sea in (1,) if 1 in seas else seas:
+            for sea in seas:
                 packs[theme, sea].extend(blocks)
     cities, index = [], []
     for theme in themes:
@@ -144,11 +159,12 @@ def build(config, out, source=ROOT):
             item = dict(id=pack_id, theme=theme, sea=sea, name=city["name"],
                         size=total, version=config["version"], sha256=sha)
             cities.append(item)
-            if sea == 1:
+            if sea == 0:
                 index.append(dict(item, id="pack_theme_" + theme, main=pack_id))
     city_sha = write_json(out / "city_pack_catalog.json", dict(cities=cities))
     catalog = {k: v for k, v in config.items() if k != "cities"}
-    catalog.update(themes=index, city_catalog_sha256=city_sha)
+    catalog.update(themes=index, city_catalog_sha256=city_sha,
+                   sea_species=[dict(sea=sea, indices=sorted(ids)) for sea, ids in fish.items()])
     sha = write_json(out / "theme_catalog.json", catalog)
     write_json(out / "package-bootstrap.json", dict(sha256=sha, **catalog))
     return cities

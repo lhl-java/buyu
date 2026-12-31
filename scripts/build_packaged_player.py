@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from build_city_packs import CONFIG, ORIENTATIONS, ROOT, THEMES, build
+from build_city_packs import BOOT_ART, CONFIG, ORIENTATIONS, ROOT, THEMES, build
 from verify_city_packs import verify
 
 MAX_BOOT = 4 * 1024 * 1024
@@ -18,8 +18,8 @@ def boot_art(art, resources):
     dest.mkdir(exist_ok=True)
     # Stage original PNG bytes. Texture import would expand the splash to 7.9 MiB
     # and may rescale non-power-of-two frames before native dimension checks.
-    for name in ("hud/progress-fill.png", "ui-fidelity-v4/loading-shell-empty.png"):
-        src = art / "assets/ui" / name
+    for name in BOOT_ART:
+        src = art / name
         shutil.copyfile(src, dest / (src.stem + ".bytes"))
 
 

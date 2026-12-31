@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 from urllib.request import urlopen
 
-from build_city_packs import BLOCK_LIMIT, CONFIG, ROOT, THEMES, classify, digest, zones
+from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, ROOT, THEMES, classify, digest, zones
 
 
 def verify(url, source=ROOT):
@@ -24,18 +24,31 @@ def verify(url, source=ROOT):
     cities = json.loads(get("city_pack_catalog.json", catalog["city_catalog_sha256"]))["cities"]
     themes = THEMES if boot["allow_runtime_theme_switch"] else (boot["default_theme"],)
     assert {t["id"] for t in catalog["themes"]} == {"pack_theme_" + t for t in themes}
-    assert len(cities) == len(themes) * 4
+    assert len(cities) == len(themes) * 5
     db = json.loads((source / "buyu-client/Assets/Resources/Buyu/art-database.json").read_text("utf-8-sig"))
     paths = {a["file"] for a in db["assets"]} | {f["file"] for c in db["clips"] for f in c["frames"]}
     cfg = json.loads(CONFIG.read_text("utf-8")) | boot
     fish = zones(cfg)
+    assert catalog["sea_species"] == [dict(sea=sea, indices=sorted(ids)) for sea, ids in fish.items()]
+    # Check the actual frame dependencies independently of the exporter's grouping.
+    thumbnails, clips = set(), {}
+    for clip in db["clips"]:
+        if clip["actorId"].split("-")[0].isdigit():
+            species = int(clip["actorId"].split("-")[0])
+            clips.setdefault(species, set()).update(f["file"] for f in clip["frames"])
+            if clip["action"] == "swim":
+                thumbnails.add(clip["frames"][0]["file"])
+    assert set(clips) == set.union(*fish.values()) and len(thumbnails) == len(clips)
+    animation_paths = set.union(*clips.values())
+    harbor = {}
     classified = {p: classify(p, cfg, fish) for p in paths}
     seen = set()
     for city in cities:
         theme, sea = city["theme"], city["sea"]
-        assert theme in themes and sea in fish and (theme, sea) not in seen
+        assert theme in themes and (sea == 0 or sea in fish) and (theme, sea) not in seen
+        assert city["id"] == f"pack_{theme}_city_{cfg['cities'][sea]['id']}"
         seen.add((theme, sea))
-        if sea == 1:
+        if sea == 0:
             theme_pack = next(t for t in boot["themes"] if t["theme"] == theme)
             assert theme_pack["sha256"] == city["sha256"] and theme_pack["main"] == city["id"]
         pack = json.loads(get(city["id"] + ".json", city["sha256"]))
@@ -60,11 +73,19 @@ def verify(url, source=ROOT):
                 downloaded[sha] = entries
             assert available.isdisjoint(downloaded[sha])
             available.update(downloaded[sha])
-        expected = {p for p, key in classified.items() if key and key[0] in ("common", theme)
-                    and sea in key[1] and (sea == 1 or 1 not in key[1])}
+        expected = {p for p, key in classified.items() if key and key[0] in ("common", theme) and sea in key[1]}
         assert expected == available, (city["id"], expected ^ available)
+        assert available.isdisjoint(BOOT_ART)
+        if sea == 0:
+            assert available & animation_paths == thumbnails
+            assert not any(p.startswith("assets/fish/") for p in available)
+            harbor[theme] = available
+        else:
+            assert available.isdisjoint(harbor[theme])
+            assert available & animation_paths == set.union(*(clips[i] for i in fish[sea])) - thumbnails
+            assert all(p in available or p in harbor[theme] for p in paths if p.startswith("assets/fx/"))
         stages = {p.split("/")[2] for p in available if p.startswith("assets/scenes/")}
-        assert stages == {1: {"scene-harbor", "scene-shallow"}, 2: {"scene-coral"},
+        assert stages == {0: {"scene-harbor"}, 1: {"scene-shallow"}, 2: {"scene-coral"},
                           3: {"scene-deep"}, 4: {"scene-palace"}}[sea]
     print(f"Verified {len(seen)} packs, {len(downloaded)} blocks, "
           f"{sum(map(len, downloaded.values()))} original PNGs")

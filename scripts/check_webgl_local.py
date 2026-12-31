@@ -1,0 +1,66 @@
+"""Run cold browser journeys against an isolated Go server and loopback CDN."""
+import argparse
+import functools
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from build_city_packs import CONFIG, ROOT, THEMES
+from check_webgl_boot import SEA_X
+from verify_city_packs import verify
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--theme", choices=THEMES, default=json.loads(CONFIG.read_text("utf-8"))["default_theme"])
+    parser.add_argument("--sea", choices=(*SEA_X, "all"), default="all")
+    parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
+    args = parser.parse_args()
+    player = ROOT / "dist" / ("webgl-" + args.theme)
+    cdn = ROOT / "dist" / ("cdn-" + args.theme) / "BuyuArt"
+    if not (player / "index.html").is_file() or not (cdn / "package-bootstrap.json").is_file():
+        raise SystemExit("Build the matching WebGL player and local CDN first")
+    boot = json.loads((cdn / "package-bootstrap.json").read_text("utf-8"))
+    if boot["cdn_base_url"] or boot["default_theme"] != args.theme or boot["orientation"] == "portrait":
+        raise SystemExit("Use a local CDN build with the matching theme and a landscape lobby")
+    spec = importlib.util.spec_from_file_location("preview", ROOT / "scripts/serve-webgl-local.py")
+    preview = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(preview)
+    preview.CDN_ART_DIR = cdn
+    handler = functools.partial(preview.BuyuWebGLHandler, directory=str(player))
+    server = ROOT / "buyu-fishing-server"
+    target = server / "internal/server/buyu_webgl_local_test.go"
+    if target.exists():
+        raise SystemExit("Integration test path already exists in the server checkout")
+    env = dict(os.environ, GAME_AUTH_MODE="sandbox", GAME_PAY_MODE="sandbox", BUYU_ENABLE_LOCAL_OLLAMA="0",
+               BUYU_TEST_PYTHON=sys.executable)
+    providers = json.loads((server / "config/free_llm_providers.json").read_text("utf-8"))
+    for provider in providers["providers"]:
+        env.pop(provider.get("api_key_env", ""), None)
+    with preview.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd, tempfile.TemporaryDirectory() as tmp:
+        base = f"http://127.0.0.1:{httpd.server_port}"
+        env["BUYU_TEST_BASE"] = base
+        overlay = Path(tmp) / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(target): str(ROOT / "scripts/webgl_local_test.go")}}),
+                           encoding="utf-8")
+        worker = threading.Thread(target=httpd.serve_forever, daemon=True)
+        worker.start()
+        try:
+            verify(base + "/StreamingAssets/BuyuArt", args.source)
+            for sea in SEA_X if args.sea == "all" else (args.sea,):
+                env["BUYU_TEST_SEA"] = sea
+                subprocess.run(["go", "test", "-overlay=" + str(overlay), "-timeout=300s", "-count=1",
+                                "-v", "-run=^TestBuyuWebGLBrowser$", "./internal/server"],
+                               env=env, cwd=server, check=True)
+        finally:
+            httpd.shutdown()
+            worker.join()
+
+
+if __name__ == "__main__":
+    main()
