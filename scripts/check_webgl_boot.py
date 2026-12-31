@@ -1,6 +1,7 @@
 """Smoke test the served, compressed Unity player in a disposable Chromium profile."""
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -17,12 +18,17 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:8081")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--route", choices=("direct", "workshop", "blitz", "duel"), default="direct")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
     args = parser.parse_args()
     logs = Path(__file__).resolve().parents[1] / "logs"
-    if args.sea and args.sea != "coral":
+    if args.route != "direct":
+        if args.sea != "coral":
+            parser.error("Use --sea coral for the workshop and blitz routes")
+        logs /= args.route
+    elif args.sea and args.sea != "coral":
         logs /= args.sea
     logs.mkdir(exist_ok=True)
     errors, packages, console = [], [], []
@@ -30,6 +36,10 @@ def main():
     login_seconds = None
     block_bytes = 0
     frames = 0
+    actions = []
+    share = os.environ.get("BUYU_TEST_DUEL", "") if args.route == "duel" else ""
+    join_room = None
+    clock_start = None
 
     def on_frame(_):
         nonlocal frames
@@ -37,6 +47,7 @@ def main():
 
     def observe(response):
         nonlocal logged_in, login_seconds, block_bytes
+        nonlocal share, join_room, clock_start
         path = urlsplit(response.url).path
         if response.status >= 400:
             errors.append(f"{response.status} {path}")
@@ -52,6 +63,44 @@ def main():
             logged_in = response.json().get("code") == 0
             if logged_in and login_seconds is None:
                 login_seconds = round(time.monotonic() - started, 3)
+        if response.request.method != "POST" or args.route == "direct":
+            return
+        action = path.rsplit("/", 1)[-1]
+        if action not in ("save", "preview-code", "join-code", "start", "settle"):
+            return
+        actions.append(action)
+        data = response.json()
+        if data.get("code") != 0:
+            errors.append(f"{action} rejected")
+            return
+        if action == "save":
+            share = data.get("template_code", "")
+            if not share.startswith("WK") or len(share) != 6:
+                errors.append("missing workshop code")
+        if action in ("preview-code", "join-code"):
+            # Unity may stream the upload so Chromium exposes no request body.
+            # Also check the server's workshop receipt and duel challenger below.
+            submitted = response.request.post_data_json
+            if submitted is not None and submitted.get("share_code") != share:
+                errors.append("wrong share code")
+            if action == "join-code" and args.route == "workshop" and share not in data.get("message", ""):
+                errors.append("joined a different workshop")
+            kind = "seed_duel" if args.route == "duel" else "workshop"
+            if data.get("share_kind") != kind or data.get("sea_zone") != 2:
+                errors.append("wrong share destination")
+        if action in ("start", "join-code"):
+            join_room = data.get("room_id")
+            clock_start = time.monotonic()
+            if not join_room or data.get("duration_sec") != (0 if args.route == "workshop" else 90):
+                errors.append("missing assignment or wrong match duration")
+        if action == "settle":
+            code = data.get("duel_code", "")
+            result = data.get("result", {})
+            if (result.get("room_id") != join_room or not code.startswith("PK") or len(code) != 6
+                    or code == share or code != result.get("duel_code") or result.get("challenger_name") != "出题人"):
+                errors.append("challenge continuation is not bound to the played room")
+            if clock_start is None or time.monotonic() - clock_start < 89:
+                errors.append("premature settlement")
 
     base = args.base.rstrip("/")
     art = base + "/StreamingAssets/BuyuArt/"
@@ -125,10 +174,29 @@ def main():
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
                 check_packages("lobby")
                 manifest = f"pack_{theme}_city_{args.sea}.json"
-                click(SEA_X[args.sea], 734)
+                if args.route == "direct":
+                    click(SEA_X[args.sea], 734)
+                else:
+                    click(1383, 55)
+                    page.wait_for_timeout(2800)
+                    page.screenshot(path=str(logs / "webgl-hub.png"))
+                    if args.route == "workshop":
+                        click(1340, 842)
+                    elif args.route == "blitz":
+                        click(1410, 295)
+                    else:
+                        click(560, 294)
+                        page.wait_for_timeout(500)
+                        page.keyboard.type(share, delay=140)
+                        page.wait_for_timeout(500)
+                        page.screenshot(path=str(logs / "webgl-code.png"))
+                        click(1044, 294)
                 wait_until(lambda: manifest in packages)
                 page.screenshot(path=str(logs / "webgl-prompt.png"))
                 expected.add(manifest)
+                preview = {"workshop": ["save", "preview-code"], "duel": ["preview-code"]}.get(args.route, [])
+                if actions != preview or frames:
+                    errors.append(f"unexpected activity before consent: {actions}, {frames} frames")
                 check_packages("before confirmation")
                 with urlopen(art + manifest, timeout=10) as reply:
                     blocks.update({"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]})
@@ -137,9 +205,19 @@ def main():
                 click(1098, 716)
                 wait_until(lambda: frames - before >= 3 and expected.issubset(packages))
                 page.screenshot(path=str(logs / "webgl-table.png"))
+                if args.route != "direct" and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
+                    errors.append(f"wrong assignment order: {actions}")
                 check_packages(args.sea)
                 if frames - before < 3:
                     raise SystemExit("Missing multiplayer WebSocket frames")
+                if args.route == "duel":
+                    click(855, 535)
+                    wait_until(lambda: "settle" in actions)
+                    page.wait_for_timeout(1800)
+                    page.screenshot(path=str(logs / "webgl-settlement.png"))
+                    if actions != ["preview-code", "join-code", "settle"]:
+                        errors.append(f"wrong duel sequence: {actions}")
+                    check_packages("duel settlement")
         finally:
             browser.close()
             (logs / "webgl-browser.log").write_text("\n".join(console + errors + packages), encoding="utf-8")

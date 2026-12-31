@@ -243,6 +243,19 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
             false, true, (a, _) => action = a);
         tutorial.SkipImmediately();
         Check(action == "skip", "tutorial replay and skip");
+        yield return null;
+        ctrl.VisualAuditShowTutorialAndResonanceTable(false);
+        yield return null;
+        Check(FindObjectsByType<BuyuInteractiveTutorialOverlay>().Length == 1
+              && GameObject.Find("First60sOnboardRibbon") == null, "only the interactive tutorial is visible");
+        ctrl.VisualAuditShowLobby();
+        yield return null;
+        ctrl.VisualAuditOpenSettlementModal();
+        yield return null;
+        Check(GameObject.Find("Btn_secondary_复制战报") != null &&
+              !Array.Exists(FindObjectsByType<BuyuRegisteredControl>(), b => b.name.Contains("复制挑衅码")),
+              "normal report has no invented duel code");
+        ctrl.VisualAuditCloseModals();
         BuyuInteractiveTutorialOverlay.MarkLocalAndCloudState(done);
         Debug.Log("[CityQA] finished errors=" + failed);
         EditorApplication.Exit(failed ? 1 : 0);

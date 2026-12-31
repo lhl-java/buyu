@@ -18,7 +18,9 @@ from verify_city_packs import verify
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--theme", choices=THEMES, default=json.loads(CONFIG.read_text("utf-8"))["default_theme"])
-    parser.add_argument("--sea", choices=(*SEA_X, "all"), default="all")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sea", choices=(*SEA_X, "all"), default="all")
+    mode.add_argument("--route", choices=("workshop", "blitz", "duel"))
     parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
     args = parser.parse_args()
     player = ROOT / "dist" / ("webgl-" + args.theme)
@@ -32,7 +34,12 @@ def main():
     preview = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(preview)
     preview.CDN_ART_DIR = cdn
-    handler = functools.partial(preview.BuyuWebGLHandler, directory=str(player))
+    class QuietPreview(preview.BuyuWebGLHandler):
+        def log_request(self, code="-", size="-"):
+            if code != 200:
+                super().log_request(code, size)
+
+    handler = functools.partial(QuietPreview, directory=str(player))
     server = ROOT / "buyu-fishing-server"
     target = server / "internal/server/buyu_webgl_local_test.go"
     if target.exists():
@@ -52,9 +59,11 @@ def main():
         worker.start()
         try:
             verify(base + "/StreamingAssets/BuyuArt", args.source)
-            for sea in SEA_X if args.sea == "all" else (args.sea,):
+            seas = SEA_X if args.sea == "all" else (args.sea,)
+            for sea in ("coral",) if args.route else seas:
                 env["BUYU_TEST_SEA"] = sea
-                subprocess.run(["go", "test", "-overlay=" + str(overlay), "-timeout=300s", "-count=1",
+                env["BUYU_TEST_ROUTE"] = args.route or "direct"
+                subprocess.run(["go", "test", "-overlay=" + str(overlay), "-timeout=420s", "-count=1",
                                 "-v", "-run=^TestBuyuWebGLBrowser$", "./internal/server"],
                                env=env, cwd=server, check=True)
         finally:
