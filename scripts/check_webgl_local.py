@@ -21,6 +21,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=(*SEA_X, "all"), default="all")
     mode.add_argument("--route", choices=("workshop", "blitz", "duel"))
+    mode.add_argument("--proxy", type=Path, help="Check the Nginx or Caddy template with a local executable and openssl")
     parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
     args = parser.parse_args()
     player = ROOT / "dist" / ("webgl-" + args.theme)
@@ -46,6 +47,10 @@ def main():
         raise SystemExit("Integration test path already exists in the server checkout")
     env = dict(os.environ, GAME_AUTH_MODE="sandbox", GAME_PAY_MODE="sandbox", BUYU_ENABLE_LOCAL_OLLAMA="0",
                BUYU_TEST_PYTHON=sys.executable)
+    env.pop("BUYU_TEST_TLS_PROXY", None)
+    if args.proxy:
+        env["BUYU_TEST_TLS_PROXY"] = str(args.proxy.resolve(strict=True))
+        env["BUYU_TEST_THEME"] = args.theme
     providers = json.loads((server / "config/free_llm_providers.json").read_text("utf-8"))
     for provider in providers["providers"]:
         env.pop(provider.get("api_key_env", ""), None)
@@ -60,7 +65,7 @@ def main():
         try:
             verify(base + "/StreamingAssets/BuyuArt", args.source)
             seas = SEA_X if args.sea == "all" else (args.sea,)
-            for sea in ("coral",) if args.route else seas:
+            for sea in ("coral",) if args.route or args.proxy else seas:
                 env["BUYU_TEST_SEA"] = sea
                 env["BUYU_TEST_ROUTE"] = args.route or "direct"
                 subprocess.run(["go", "test", "-overlay=" + str(overlay), "-timeout=420s", "-count=1",
