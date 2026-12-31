@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu） AI 协作、全栈工程规范与必装游戏开发 Skills 总纲
 
-> **本轮验收**　Codex 维护。可选横屏网页练习包 3.882 MiB，可独立离线练习。进入仙港需另载 14.284 MiB 的 Unity 播放器和主城资源。完整 WebGL 目录 18.166 MiB，未通过 4 MiB 发布门槛。证据与命令见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　Codex 维护。网页练习包 3.883 MiB，进入仙港另载 14.279 MiB 的 Unity 播放器和主城资源。完整 WebGL 目录 18.161 MiB，未通过 4 MiB 发布门槛。已验证挑战战报与两套本机 HTTPS/WSS 反代。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > `CLAUDE.md` 通过 `@AGENTS.md` 单行导入本文件，Gemini / Codex / Claude Code / Antigravity / Copilot 共同遵守。换新电脑或新开会话直接以本文件、`README.md` 与 `HANDOFF_PROGRESS.md` 为唯一工程准绳。
 
