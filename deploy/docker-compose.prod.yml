@@ -14,6 +14,7 @@ services:
       - "-ws=:19101"
       - "-host=${PUBLIC_HOST:-buyu.example.com}"
       - "-ws-tls=true"
+      - "-public-ws-port=443"
       - "-save=/data/players.json"
       - "-require-receipt=true"
     ports:
