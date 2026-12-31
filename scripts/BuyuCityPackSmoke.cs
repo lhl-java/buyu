@@ -8,7 +8,9 @@ using BuyuClient.Art;
 using BuyuClient.Fishing;
 using BuyuClient.Theme;
 using BuyuClient.UI;
-using Newtonsoft.Json.Linq;
+using BuyuClient.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -106,6 +108,19 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
             }
             if (kind == LogType.Exception || kind == LogType.Error) failed = true;
         };
+        // Guard the wire shapes JsonUtility alone cannot support.
+        var wire = BuyuMetaApiClient.WireOptions;
+        var request = new { player_id = ulong.MaxValue, display_name = "青澜", expected_price = 9007199254740993L };
+        var encoded = JsonSerializer.SerializeToUtf8Bytes(request, request.GetType(), wire);
+        var payload = JsonNode.Parse(encoded);
+        Check(payload["player_id"].GetValue<ulong>() == ulong.MaxValue
+              && payload["display_name"].GetValue<string>() == "青澜"
+              && payload["expected_price"].GetValue<long>() == request.expected_price, "exact request IDs and price");
+        var parsed = JsonSerializer.Deserialize<PlayerProfileDto>(
+            @"{""player_id"":""18446744073709551615"",""encyclopedia"":{""3"":{""caught_count"":5}},
+              ""travel_pass_book_free_claimed"":{""spring"":[2,6]},""unused"":true}", wire);
+        Check(parsed.player_id == ulong.MaxValue && parsed.encyclopedia[3].caught_count == 5
+              && parsed.travel_pass_book_free_claimed["spring"][1] == 6, "profile dictionaries and quoted IDs");
         var ctrl = FindAnyObjectByType<BuyuOnlineGameController>();
         while (!ctrl.IsVisualAuditReady) yield return null;
         Check(BuyuArtLoader.Available(Harbor) && !BuyuArtLoader.Available(Shallow)
@@ -130,6 +145,9 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
             .GetField("_cityGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
             .GetValue(ctrl);
         Check(GameObject.Find("FishingTable") == null &&
+              Array.TrueForAll(art.Database.cannons, c => !BuyuArtLoader.Available("assets/" + c.barrelAssetId + ".png")) &&
+              !BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/signin-fishing-hero.png") &&
+              !BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/ranking-champion-podium.png") &&
               !BuyuArtLoader.Available("assets/ui/multiplayer-v1/ice-frost-screen.png") &&
               !BuyuArtLoader.Available("assets/illustrations/event-banner.png") &&
               Array.TrueForAll(art.Database.clips, c => c.action != "swim" || !BuyuArtLoader.Available(c.frames[0].file)),
@@ -178,6 +196,19 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         yield return OpenFeature("shop", ctrl.VisualAuditOpenShopModal);
         ctrl.VisualAuditCloseModals();
         yield return null;
+        yield return null;
+        yield return OpenFeature("rooms", ctrl.VisualAuditOpenRoomsModal);
+        Check(Array.TrueForAll(art.Database.cannons, c => BuyuArtLoader.Available("assets/" + c.barrelAssetId + ".png")
+              && !BuyuArtLoader.Available("assets/" + c.baseAssetId + ".png")), "room previews without bases");
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("signin", ctrl.VisualAuditOpenSignInModal);
+        Check(BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/signin-fishing-hero.png"), "welcome art");
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("ranking", ctrl.VisualAuditOpenRankingModal);
+        Check(BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/ranking-champion-podium.png"), "podium art");
+        ctrl.VisualAuditCloseModals();
         bool entered = false;
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -221,9 +252,9 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         // Corrupt a block only in the disposable QA copy. The gate must not
         // enter, cache the rejected bytes or advance before an explicit retry.
         var qa = Path.GetFullPath(Path.Combine(Application.dataPath, "../BuyuArt"));
-        var manifest = JObject.Parse(File.ReadAllText(Path.Combine(qa, "pack_" + manager.ActiveThemeKey + "_city_deep.json")));
+        var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(qa, "pack_" + manager.ActiveThemeKey + "_city_deep.json")));
         string sha = null;
-        foreach (var item in manifest["blocks"])
+        foreach (var item in manifest["blocks"].AsArray())
         {
             string hash = (string)item["sha256"];
             if (File.Exists(Path.Combine(Application.dataPath, "../Library/BuyuArt-v1", hash))) continue;

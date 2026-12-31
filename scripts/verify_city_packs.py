@@ -92,6 +92,17 @@ def verify(url, source=ROOT):
             available.update(downloaded[sha])
         return available
 
+    expected_backups = {"assets/ui/" + old + ".png" for old, current in (
+        ("table-hud-v2/modal-window-shell-1680x944", "ui-fidelity-v3/modal-window-shell-v3-1680x944"),
+        ("runtime-panel/panel-runtime", "ui-fidelity-v3/compact-dialog-shell-v3")
+    ) if {"assets/ui/" + old + ".png", "assets/ui/" + current + ".png"} <= paths}
+    if expected_backups:
+        assert index["fallbacks"]["id"] == "pack_fallbacks"
+        assert read_pack(index["fallbacks"]) == expected_backups
+        for legacy in expected_backups:
+            classified[legacy] = ("common", ("fallbacks",))
+    else:
+        assert "fallbacks" not in index
     icons = {p for p in paths if p.startswith(("assets/icons/", "assets/skills/"))}
     if cfg.get("packed_icons"):
         assert boot["default_theme"] == "dao_q" and index["icon_sources"]["id"] == "pack_icon_sources"
@@ -104,6 +115,8 @@ def verify(url, source=ROOT):
         available = read_pack(item)
         assert available == {p for p, k in classified.items() if k and key in k[1]}
         assert available & animation_paths == (thumbnails if key == "codex" else set())
+        if key == "rooms":
+            assert available == {"assets/" + c["barrelAssetId"] + ".png" for c in db["cannons"]}
     seen = set()
     for city in cities:
         theme, sea = city["theme"], city["sea"]
@@ -119,6 +132,7 @@ def verify(url, source=ROOT):
         assert available.isdisjoint(BOOT_ART)
         if sea == 0:
             assert available & icons == (set() if cfg.get("packed_icons") else icons)
+            assert not any(p.startswith(("assets/cannons/", "assets/characters/dao-child/")) for p in available)
             assert not available & animation_paths
             assert not any(p.startswith(("assets/illustrations/", "assets/ui/multiplayer-",
                                          "assets/animations/dao-child/idle/", "assets/fx/")) for p in available)
@@ -127,7 +141,7 @@ def verify(url, source=ROOT):
         else:
             assert available.isdisjoint(harbor[theme])
             assert available & animation_paths == set.union(*(clips[i] for i in fish[sea]))
-            assert all(p in available or p in harbor[theme] for p in paths if p.startswith("assets/fx/"))
+            assert all(p in available for p in paths if p.startswith(("assets/fx/", "assets/cannons/")))
         stages = {p.split("/")[2] for p in available if p.startswith("assets/scenes/")}
         assert stages == {0: {"scene-harbor"}, 1: {"scene-shallow"}, 2: {"scene-coral"},
                           3: {"scene-deep"}, 4: {"scene-palace"}}[sea]

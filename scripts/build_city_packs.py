@@ -13,7 +13,8 @@ THEMES = ("dao_q", "coc_cartoon", "native")
 ORIENTATIONS = ("both", "portrait", "landscape")
 CONFIG = ROOT / "config/theme_build_config.json"
 FEATURES = {"codex": "灵鱼图鉴", "events": "灵海寻宝", "profile": "护法名将",
-            "cannons": "炮台", "shop": "商城"}
+            "cannons": "炮台", "shop": "商城", "rooms": "多人房间",
+            "signin": "迎新", "ranking": "排行"}
 BLOCK_LIMIT = 4 * 1024 * 1024
 BOOT_ART = ("assets/ui/hud/progress-fill.png", "assets/ui/ui-fidelity-v4/loading-shell-empty.png")
 
@@ -76,8 +77,17 @@ def classify(path, config, fish):
     if category == "scenes":
         sea = next(c["sea"] for c in config["cities"] if actor == "scene-" + c["stage"])
         return ("common", (sea,))
+    # The room browser uses barrel previews. Seats need both halves of each rig.
+    if category == "cannons" and actor.startswith("batch-"):
+        return ("common", (*fish, "rooms") if path.endswith("-barrel.png") else tuple(fish))
+    if path == "assets/ui/ui-fidelity-v4/signin-fishing-hero.png":
+        return ("common", ("signin",))
+    if path == "assets/ui/ui-fidelity-v4/ranking-champion-podium.png":
+        return ("common", ("ranking",))
     # Build the table only on first entry. Every sea shares the same battle blocks.
     if path.startswith(("assets/fx/", "assets/cannons/projectiles/", "assets/ui/multiplayer-v",
+                        "assets/characters/dao-child/", "assets/ui/table-hud-v2/top-header-bar",
+                        "assets/ui/table-hud-v2/bottom-control-dock", "assets/ui/ui-fidelity-v3/right-tactical-dock",
                         "assets/ornaments/multiplayer-v", "assets/ui/gameplay-v5/",
                         "assets/ui/spring-festival-v1/sword-launch-btn-",
                         "assets/ui/ui-fidelity-v4/settlement-mascot-")):
@@ -155,10 +165,16 @@ def build(config, out, source=ROOT):
         data = (source / "buyu-image/buyu-image" / path).read_bytes()
         if not data.startswith(b"\x89PNG\r\n\x1a\n") or digest(data) != hashes.get(path):
             raise ValueError(f"invalid startup PNG: {path}")
+    # Keep the legacy artwork on the CDN. The dialog resolver can only reach these
+    # fallbacks when its preferred shell is not present in the active catalog.
+    backups = {legacy for active, legacy in (
+        ("assets/ui/ui-fidelity-v3/modal-window-shell-v3-1680x944.png", "assets/ui/table-hud-v2/modal-window-shell-1680x944.png"),
+        ("assets/ui/ui-fidelity-v3/compact-dialog-shell-v3.png", "assets/ui/runtime-panel/panel-runtime.png")
+    ) if active in paths and legacy in paths}
     groups = defaultdict(list)
     themes = THEMES if config["allow_runtime_theme_switch"] else (default,)
     for path in paths:
-        key = classify(path, config, fish)
+        key = ("common", ("fallbacks",)) if path in backups else classify(path, config, fish)
         if key and key[0] in ("common", *themes):
             groups[key].append(path)
     packs = defaultdict(list)
@@ -192,6 +208,10 @@ def build(config, out, source=ROOT):
         features.append(dict(id=pack_id, feature=key, name=name, sha256=sha,
                              size=sum(b["size"] for b in blocks)))
     contents = dict(cities=cities, features=features)
+    if backups:
+        blocks = packs[default, "fallbacks"]
+        sha = write_json(out / "pack_fallbacks.json", dict(id="pack_fallbacks", blocks=blocks))
+        contents["fallbacks"] = dict(id="pack_fallbacks", sha256=sha, size=sum(b["size"] for b in blocks))
     if config.get("packed_icons"):
         blocks = packs[default, "icon_sources"]
         sha = write_json(out / "pack_icon_sources.json", dict(id="pack_icon_sources", blocks=blocks))

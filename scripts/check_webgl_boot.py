@@ -20,7 +20,7 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:8081")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--timeout", type=int, default=180)
-    parser.add_argument("--route", choices=("direct", "codex", "workshop", "blitz", "duel"), default="direct")
+    parser.add_argument("--route", choices=("direct", "codex", "panels", "workshop", "blitz", "duel"), default="direct")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
@@ -79,7 +79,7 @@ def main():
                 opening_balance = (profile.get("profile") or {}).get("coins")
             if logged_in and login_seconds is None:
                 login_seconds = round(time.monotonic() - started, 3)
-        if response.request.method != "POST" or args.route in ("direct", "codex"):
+        if response.request.method != "POST" or args.route in ("direct", "codex", "panels"):
             return
         action = path.rsplit("/", 1)[-1]
         if action not in ("save", "preview-code", "join-code", "start", "settle"):
@@ -240,37 +240,44 @@ def main():
                 page.wait_for_timeout(2400)
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
                 check_packages("lobby")
-                if args.route == "codex":
+                panels = {
+                    "codex": [("codex", 644, 950)],
+                    "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("ranking", 1590, 950)],
+                }
+                shared = set()
+                for key, x, y in panels.get(args.route, []):
                     # First cancel the prompt. Reopening must reuse the pinned manifest.
-                    feature = "pack_feature_codex.json"
-                    click(644, 950)
+                    feature = f"pack_feature_{key}.json"
+                    click(x, y)
                     wait_until(lambda: feature in packages)
                     expected.add(feature)
-                    check_packages("codex before confirmation")
+                    check_packages(f"{key} before confirmation")
                     click(820, 716)
                     page.wait_for_timeout(800)
-                    check_packages("codex cancelled")
-                    click(644, 950)
+                    check_packages(f"{key} cancelled")
+                    click(x, y)
                     page.wait_for_timeout(800)
                     with urlopen(art + feature, timeout=10) as reply:
-                        previews = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
-                    if not previews or set(previews) & set(blocks):
-                        raise SystemExit("Previews must be deferred until the codex or a sea is opened")
-                    blocks.update(previews)
-                    expected.update(previews)
+                        payload = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
+                    if not payload or set(payload) & set(blocks):
+                        raise SystemExit(f"{key} payload missing or loaded before confirmation")
+                    if key in ("codex", "rooms"):
+                        shared.update(payload)
+                    blocks.update(payload)
+                    expected.update(payload)
                     click(1098, 716)
                     wait_until(lambda: expected.issubset(packages))
-                    page.screenshot(path=str(logs / "webgl-codex.png"))
-                    check_packages("codex mounted")
+                    page.screenshot(path=str(logs / f"webgl-{key}.png"))
+                    check_packages(f"{key} mounted")
                     click(50, 520)
                     page.wait_for_timeout(800)
-                    click(644, 950)
+                    click(x, y)
                     page.wait_for_timeout(900)
-                    check_packages("codex reopened")
+                    check_packages(f"{key} reopened")
                     click(50, 520)
                     page.wait_for_timeout(800)
                 manifest = f"pack_{theme}_city_{args.sea}.json"
-                if args.route in ("direct", "codex"):
+                if args.route in ("direct", "codex", "panels"):
                     click(SEA_X[args.sea], 734)
                 else:
                     click(1383, 55)
@@ -296,15 +303,15 @@ def main():
                 check_packages("before confirmation")
                 with urlopen(art + manifest, timeout=10) as reply:
                     sea_blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
-                    if args.route == "codex" and not set(previews) & set(sea_blocks):
-                        raise SystemExit("Sea did not reuse the codex frames")
+                    if shared and not shared.intersection(sea_blocks):
+                        raise SystemExit("Sea did not reuse previously mounted previews")
                     blocks.update(sea_blocks)
                     expected.update(blocks)
                 before = frames
                 click(1098, 716)
                 wait_until(lambda: frames - before >= 3 and expected.issubset(packages))
                 page.screenshot(path=str(logs / "webgl-table.png"))
-                if args.route not in ("direct", "codex") and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
+                if args.route not in ("direct", "codex", "panels") and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
                     errors.append(f"wrong assignment order: {actions}")
                 check_packages(args.sea)
                 if frames - before < 3:
