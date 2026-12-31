@@ -50,6 +50,8 @@
 
 解开 Brotli 后测得 Unity 数据含 6,973,664 字节的 data.unity3d、4,752,108 字节的 IL2CPP 元数据和引擎内置资源等。解开 UnityFS 后，两张启动 PNG 共 3,995,471 字节，逐字节匹配原图。以上分项是不同解压层的诊断值，不能与压缩目录相加。WASM 单独仍超预算 395,643 字节。
 
+另取本次完整包的 WASM，在隔离目录用 Unity 随附的 Binaryen 124 运行 `--merge-similar-functions -Oz --code-folding --duplicate-function-elimination --reorder-functions --strip-debug --strip-producers`。经 Brotli 质量 11、窗口 24 后为 4,547,354 字节，只节省 42,593 字节，仍比整个首包上限多 353,050 字节。437 个导入和 24 个导出的名称与种类集合一致，导入顺序有变化。未做这份试验二进制的完整运行验证，交付包仍用上表经过联机回归的版本。
+
 第一阶段已单独跑过图鉴取消、复开、下载、灵珊瑚礁入桌和 WebSocket 回归。下表记录最终完整包的空缓存实测。
 
 ### 本轮 Chrome 空缓存回归
