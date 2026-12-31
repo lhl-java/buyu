@@ -1,0 +1,13 @@
+<linker>
+  <!-- Only the packaged WebGL player is binary-only. These diagnostic overrides
+       otherwise retain JsonFormatter and descriptor tables via virtual ToString.
+       No serialization, equality, parsing or field access method is replaced. -->
+  <assembly fullname="Google.Protobuf">
+    <type fullname="Google.Protobuf.Collections.RepeatedField`1">
+      <method signature="System.String ToString()" body="stub" value="RepeatedField" />
+    </type>
+    <type fullname="Google.Protobuf.Collections.MapField`2">
+      <method signature="System.String ToString()" body="stub" value="MapField" />
+    </type>
+  </assembly>
+</linker>

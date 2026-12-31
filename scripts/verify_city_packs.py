@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 from urllib.request import urlopen
 
-from build_city_packs import BLOCK_LIMIT, BOOT_ART, CONFIG, FEATURES, ROOT, THEMES, classify, digest, packed_widgets, zones
+from build_city_packs import ARCHIVE_ONLY, BLOCK_LIMIT, BOOT_ART, CONFIG, FEATURES, ROOT, THEMES, classify, digest, packed_widgets, zones
 
 
 def verify_web_atlas(url, theme, pin=None):
@@ -98,6 +98,7 @@ def verify(url, source=ROOT):
         ("panels/list-row", "ui-fidelity-v3/row-clean-ivory"),
         ("panels/panel-compact", "ui-fidelity-v3/detail-panel-ivory")
     ) if {"assets/ui/" + old + ".png", "assets/ui/" + current + ".png"} <= paths}
+    expected_backups |= {"assets/" + key + ".png" for key in ARCHIVE_ONLY} & paths
     if expected_backups:
         assert index["fallbacks"]["id"] == "pack_fallbacks"
         assert read_pack(index["fallbacks"]) == expected_backups
@@ -119,6 +120,11 @@ def verify(url, source=ROOT):
     else:
         assert "widget_sources" not in index and "atlas_widgets" not in boot
     medals = {"assets/ornaments/medal-silver.png", "assets/ornaments/medal-bronze.png"}
+    slots = {"assets/ui/hud/slot-" + name + ".png" for name in ("normal", "empty", "selected", "locked")}
+    controls = {"assets/ui/hud/" + kind + "-" + value + ".png"
+                for kind in ("toggle", "checkbox") for value in ("on", "off")}
+    controls.add("assets/ui/additions/slider-thumb-pressed.png")
+    marker = "assets/ornaments/stage-marker.png"
     for item in features:
         key = item["feature"]
         assert item["id"] == "pack_feature_" + key
@@ -126,6 +132,9 @@ def verify(url, source=ROOT):
         assert available == {p for p, k in classified.items() if k and key in k[1]}
         assert available & animation_paths == (thumbnails if key == "codex" else set())
         assert available & medals == (medals if key == "ranking" else set())
+        assert available & slots == (slots if key == "bag" else set())
+        assert available & controls == (controls if key == "settings" else set())
+        assert (marker in available) == (key == "events")
         if key == "rooms":
             assert available == {"assets/" + c["barrelAssetId"] + ".png" for c in db["cannons"]}
     seen = set()
@@ -147,8 +156,10 @@ def verify(url, source=ROOT):
                 assert set(widgets) <= available
         assert expected == available, (city["id"], expected ^ available)
         assert available.isdisjoint(BOOT_ART)
+        assert available.isdisjoint(slots | controls | {marker})
         if sea == 0:
             assert "assets/ui/ui-fidelity-v3/table-pill-jade.png" in available, "missing cannon badge source"
+            assert "assets/ui/additions/slider-thumb-normal.png" in available, "missing download progress handle"
             assert available.isdisjoint(medals)
             assert available & icons == (set() if cfg.get("packed_icons") else icons)
             assert not any(p.startswith(("assets/cannons/", "assets/characters/dao-child/")) for p in available)

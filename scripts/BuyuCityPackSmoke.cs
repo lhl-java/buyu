@@ -150,6 +150,10 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
               !BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/ranking-champion-podium.png") &&
               !BuyuArtLoader.Available("assets/ui/multiplayer-v1/ice-frost-screen.png") &&
               !BuyuArtLoader.Available("assets/illustrations/event-banner.png") &&
+              !BuyuArtLoader.Available("assets/ornaments/stage-marker.png") &&
+              !BuyuArtLoader.Available("assets/ui/hud/slot-normal.png") &&
+              BuyuArtLoader.Available("assets/ui/additions/slider-thumb-normal.png") &&
+              !BuyuArtLoader.Available("assets/ui/hud/toggle-on.png") &&
               Array.TrueForAll(art.Database.clips, c => c.action != "swim" || !BuyuArtLoader.Available(c.frames[0].file)),
               "no table, event or fish preview on boot");
         IEnumerator OpenFeature(string key, Action open, bool cancel = false)
@@ -185,6 +189,7 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         Capture("lobby-portrait", 1080, 1920);
         manager.SetOrientation(UiOrientation.Landscape);
         yield return OpenFeature("events", () => panels.OpenEventsPanel());
+        Check(BuyuArtLoader.Available("assets/ornaments/stage-marker.png"), "event progress marker");
         ctrl.VisualAuditCloseModals();
         yield return null;
         yield return OpenFeature("profile", () => panels.OpenProfilePanel());
@@ -204,6 +209,14 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         yield return null;
         yield return OpenFeature("signin", ctrl.VisualAuditOpenSignInModal);
         Check(BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/signin-fishing-hero.png"), "welcome art");
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("bag", ctrl.VisualAuditOpenBagModal);
+        Check(BuyuArtLoader.Available("assets/ui/hud/slot-normal.png"), "bag slots");
+        ctrl.VisualAuditCloseModals();
+        yield return null;
+        yield return OpenFeature("settings", ctrl.VisualAuditOpenSettingsModal);
+        Check(BuyuArtLoader.Available("assets/ui/hud/toggle-on.png"), "settings toggles");
         ctrl.VisualAuditCloseModals();
         yield return null;
         yield return OpenFeature("ranking", ctrl.VisualAuditOpenRankingModal);

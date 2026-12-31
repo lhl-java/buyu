@@ -1,8 +1,9 @@
-// Repack the complete Unity streams. The decoded executable and data must be identical.
+// Optimize the complete player. Pick only verified streams that reduce total transfer.
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const crypto = require("node:crypto");
+const {packData} = require("./webgl_metadata.cjs");
 
 // An unchanged IL2CPP executable can take minutes to compress. A previous
 // response is reusable only if it decodes to the entire current byte stream.
@@ -23,24 +24,56 @@ function previousStream(file, raw, limit) {
   return null;
 }
 
-function repack(file, magic) {
-  const original = fs.readFileSync(file);
-  const raw = zlib.brotliDecompressSync(original);
-  if (!raw.subarray(0, magic.length).equals(Buffer.from(magic))) {
-    throw new Error("Unexpected Unity payload in " + file);
-  }
-  const result = previousStream(file, raw, original.length) || zlib.brotliCompressSync(raw, {
+function options(raw) {
+  return {
     params: {
       [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
       [zlib.constants.BROTLI_PARAM_LGWIN]: 24,
       [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length
     }
-  });
+  };
+}
+
+const compress = raw => zlib.brotliCompressSync(raw, options(raw));
+const compressAsync = require("node:util").promisify(zlib.brotliCompress);
+
+async function repack(file, magic) {
+  const original = fs.readFileSync(file);
+  const raw = zlib.brotliDecompressSync(original);
+  if (!raw.subarray(0, magic.length).equals(Buffer.from(magic))) {
+    throw new Error("Unexpected Unity payload in " + file);
+  }
+  // Start the independent baseline compression before running the metadata filter.
+  const baseline = previousStream(file, raw, original.length) || compressAsync(raw, options(raw));
+  let result;
+  let patched;
+  const script = file.replace(/\.(wasm|data)\.br$/, ".loader.js");
+  const loader = fs.readFileSync(script, "utf8");
+  if (file.endsWith(".wasm.br")) {
+    result = await baseline;
+  } else {
+    const candidate = packData(raw, loader, compress);
+    result = await baseline;
+    if (candidate) {
+      const overhead = Buffer.byteLength(candidate.loader) - Buffer.byteLength(loader);
+      const saved = Math.min(original.length, result.length) - candidate.out.length - overhead;
+      if (saved > 0) {
+        console.log("IL2CPP metadata net saving including loader:", saved);
+        patched = {script, source: candidate.loader};
+        result = candidate.out;
+      }
+    }
+  }
   if (result.length < original.length) {
     const tmp = file + ".part";
     fs.writeFileSync(tmp, result, { flag: "wx" });
     try {
-      if (!zlib.brotliDecompressSync(fs.readFileSync(tmp)).equals(raw)) {
+      if (!fs.readFileSync(tmp).equals(result)) throw new Error("Brotli write failed");
+      if (patched) {
+        // packData restored and checked the full original stream. Only a
+        // complete staging directory is copied to the local test output.
+        fs.writeFileSync(patched.script, patched.source);
+      } else if (!zlib.brotliDecompressSync(result).equals(raw)) {
         throw new Error("Brotli byte comparison failed for " + file);
       }
       fs.renameSync(tmp, file);
@@ -49,12 +82,16 @@ function repack(file, magic) {
     }
   }
   const digest = crypto.createHash("sha256").update(raw).digest("hex");
-  console.log(path.basename(file), original.length, "->", fs.statSync(file).size, "raw SHA-256", digest);
+  console.log(path.basename(file), original.length, "->", fs.statSync(file).size, "Unity input SHA-256", digest);
 }
 
-const folder = process.argv[2];
-for (const [suffix, magic] of [[".wasm.br", "\0asm\x01\0\0\0"], [".data.br", "UnityWebData1.0\0"]]) {
-  const matches = fs.readdirSync(folder).filter(name => name.endsWith(suffix));
-  if (matches.length !== 1) throw new Error("Expected exactly one " + suffix);
-  repack(path.join(folder, matches[0]), magic);
+async function main() {
+  const folder = process.argv[2];
+  for (const [suffix, magic] of [[".wasm.br", "\0asm\x01\0\0\0"], [".data.br", "UnityWebData1.0\0"]]) {
+    const matches = fs.readdirSync(folder).filter(name => name.endsWith(suffix));
+    if (matches.length !== 1) throw new Error("Expected exactly one " + suffix);
+    await repack(path.join(folder, matches[0]), magic);
+  }
 }
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

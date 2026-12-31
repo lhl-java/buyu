@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import time
+import zlib
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
@@ -48,12 +49,49 @@ def main():
     clock_start = None
     opening_balance = None
 
-    def on_frame(_):
-        nonlocal frames
-        frames += 1
+    login_player = None
+    shots_sent = shots_confirmed = 0
+
+    def on_frame(raw, sent=False):
+        nonlocal frames, shots_sent, shots_confirmed
+        if not sent:
+            frames += 1
+        # One Muduo envelope per binary WS message. Inspect only shot traffic,
+        # never log or persist the connection ticket.
+        kind = b"fishing.FishingFireRequest\0" if sent else b"fishing.FishingFireBroadcast\0"
+        if not isinstance(raw, bytes) or raw[8:8 + len(kind)] != kind:
+            return
+        if (int.from_bytes(raw[:4], "big") != len(raw) - 4 or int.from_bytes(raw[4:8], "big") != len(kind)
+                or int.from_bytes(raw[-4:], "big") != zlib.adler32(raw[4:-4])):
+            errors.append("bad firing envelope")
+            return
+        if sent:
+            shots_sent += 1
+            return
+        if not shots_sent or not login_player:
+            return
+        # Go encodes room, optional seat, player and bullet as leading varints.
+        # Match the logged-in player so an AI seat cannot satisfy this check.
+        payload = iter(raw[8 + len(kind):-4])
+        fields = {}
+        for tag in payload:
+            if tag not in (8, 16, 24, 32):
+                break
+            value = 0
+            for shift in range(0, 70, 7):
+                part = next(payload, None)
+                if part is None:
+                    errors.append("truncated firing broadcast")
+                    return
+                value |= (part & 127) << shift
+                if part < 128:
+                    break
+            fields[tag >> 3] = value
+        if fields.get(3) == login_player and fields.get(4):
+            shots_confirmed += 1
 
     def observe(response):
-        nonlocal logged_in, login_seconds, block_bytes
+        nonlocal logged_in, login_seconds, block_bytes, login_player
         nonlocal share, join_room, clock_start, opening_balance, entry_bytes
         path = urlsplit(response.url).path
         if not entering_player and response.url.startswith(base + "/"):
@@ -76,6 +114,7 @@ def main():
             profile = response.json()
             logged_in = profile.get("code") == 0
             if logged_in and join_room is None:
+                login_player = int(profile.get("player_id") or (profile.get("profile") or {}).get("player_id") or 0)
                 opening_balance = (profile.get("profile") or {}).get("coins")
             if logged_in and login_seconds is None:
                 login_seconds = round(time.monotonic() - started, 3)
@@ -163,11 +202,16 @@ def main():
             page = browser.new_page(viewport={"width": 1280, "height": 720})
             def record(message):
                 console.append(message.text)
-                if message.type == "error" or "Exception:" in message.text:
+                if message.type == "error" or any(marker in message.text for marker in (
+                        "Exception:", "GL_OUT_OF_MEMORY", "GL_CONTEXT_LOST_KHR", "CONTEXT_LOST_WEBGL")):
                     errors.append(message.text)
 
             page.on("console", record)
-            page.on("websocket", lambda ws: ws.on("framereceived", on_frame))
+            def watch_socket(ws):
+                ws.on("framereceived", on_frame)
+                ws.on("framesent", lambda data: on_frame(data, sent=True))
+
+            page.on("websocket", watch_socket)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("dialog", lambda d: (errors.append(d.message), d.dismiss()))
             page.on("response", observe)
@@ -242,7 +286,8 @@ def main():
                 check_packages("lobby")
                 panels = {
                     "codex": [("codex", 644, 950)],
-                    "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("ranking", 1590, 950)],
+                    "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("ranking", 1590, 950),
+                               ("bag", 803, 950), ("settings", 1856, 55)],
                 }
                 shared = set()
                 for key, x, y in panels.get(args.route, []):
@@ -316,8 +361,15 @@ def main():
                 check_packages(args.sea)
                 if frames - before < 3:
                     raise SystemExit("Missing multiplayer WebSocket frames")
-                if args.route == "duel":
+                for _ in range(5):
                     click(855, 535)
+                    page.wait_for_timeout(650)
+                    if shots_confirmed or errors:
+                        break
+                if not shots_confirmed:
+                    raise SystemExit(f"No local firing broadcast after {shots_sent} requests")
+                check_packages("local shot")
+                if args.route == "duel":
                     wait_until(lambda: "settle" in actions)
                     page.wait_for_timeout(1800)
                     page.screenshot(path=str(logs / "webgl-settlement.png"))

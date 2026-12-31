@@ -14,7 +14,7 @@ ORIENTATIONS = ("both", "portrait", "landscape")
 CONFIG = ROOT / "config/theme_build_config.json"
 FEATURES = {"codex": "灵鱼图鉴", "events": "灵海寻宝", "profile": "护法名将",
             "cannons": "炮台", "shop": "商城", "rooms": "多人房间",
-            "signin": "迎新", "ranking": "排行"}
+            "signin": "迎新", "ranking": "排行", "bag": "背包", "settings": "音画设置"}
 BLOCK_LIMIT = 4 * 1024 * 1024
 BOOT_ART = ("assets/ui/hud/progress-fill.png", "assets/ui/ui-fidelity-v4/loading-shell-empty.png")
 
@@ -95,7 +95,12 @@ def classify(path, config, fish):
                         "assets/ui/spring-festival-v1/sword-launch-btn-",
                         "assets/ui/ui-fidelity-v4/settlement-mascot-")):
         return ("common", tuple(fish))
-    if category == "illustrations":
+    if path.startswith("assets/ui/hud/slot-"):
+        return ("common", ("bag",))
+    # The download dialog itself uses slider-thumb-normal before any feature is mounted.
+    if path.startswith(("assets/ui/hud/toggle-", "assets/ui/hud/checkbox-")) or path == "assets/ui/additions/slider-thumb-pressed.png":
+        return ("common", ("settings",))
+    if category == "illustrations" or path == "assets/ornaments/stage-marker.png":
         return ("common", ("events",))
     if (category == "characters" and actor.startswith("classics-") and not path.endswith("-portrait.png")
             or category == "animations" and actor == "dao-child" and parts[3] != "celebrate"):
@@ -160,6 +165,31 @@ def packed_widgets(db, config):
             and a["id"] not in ("ui/ui-fidelity-v3/right-tactical-dock", "ui/ui-fidelity-v3/table-pill-jade")}
 
 
+# These original sprites are still validated by the editor. No active screen,
+# control family or runtime sprite lookup uses them. Retain CDN byte coverage.
+ARCHIVE_ONLY = {
+    "ui/panels/panel-large", "ui/panels/tooltip-panel", "ui/hud/bottom-rail",
+    "ornaments/aim-jade", "ornaments/skill-speed", "ornaments/rarity-star",
+    "ornaments/brand-emblem", "ui/spring-festival-v1/harbor-festive-garland",
+}
+
+
+def inactive_art(source, db):
+    refs = json.dumps({k: v for k, v in db.items() if k != "assets"})
+    for path in (source / "buyu-client/Assets/Scripts").rglob("*.cs"):
+        code = path.read_text("utf-8-sig")
+        # Allow the single catalog declaration, but fail if a consumer starts using it.
+        if path.name == "BuyuArtCatalog.cs":
+            code = re.sub(r'public const string HarborFestiveGarland\s*=\s*"ui/spring-festival-v1/harbor-festive-garland";', '', code)
+        if "HarborFestiveGarland" in code:
+            raise ValueError("festive garland is referenced by " + path.name)
+        refs += code
+    for key in ARCHIVE_ONLY:
+        if '"' + key + '"' in refs or "assets/" + key + ".png" in refs:
+            raise ValueError("restore referenced sprite to an active package: " + key)
+    return {a["file"] for a in db["assets"] if a["id"] in ARCHIVE_ONLY}
+
+
 def build(config, out, source=ROOT):
     default = config["default_theme"]
     if default not in THEMES or config["orientation"] not in ORIENTATIONS:
@@ -188,6 +218,10 @@ def build(config, out, source=ROOT):
         ("assets/ui/ui-fidelity-v3/row-clean-ivory.png", "assets/ui/panels/list-row.png"),
         ("assets/ui/ui-fidelity-v3/detail-panel-ivory.png", "assets/ui/panels/panel-compact.png")
     ) if active in paths and legacy in paths}
+    backups.update(inactive_art(source, db))
+    # Cards outside the bag fall back to slot-normal in legacy catalogs.
+    if "assets/ui/ui-fidelity-v3/card-ivory-normal.png" not in paths:
+        raise ValueError("bag split requires the shared ivory card")
     widgets = packed_widgets(db, config)
     groups = defaultdict(list)
     themes = THEMES if config["allow_runtime_theme_switch"] else (default,)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from build_city_packs import BOOT_ART, CONFIG, ORIENTATIONS, ROOT, THEMES, build
 from verify_city_packs import verify, verify_web_atlas
+from webgl_protocol import prepare_binary_protocol
 from webgl_entry import MAX_BOOT, install as install_practice, pin_web_gateway, size as tree_size
 
 
@@ -69,15 +70,18 @@ def prepare_webgl(client, *, practice=False):
     """Only change the disposable player project. Desktop and PlayMode keep their modules."""
     if client.resolve() == (ROOT / "buyu-client").resolve():
         raise ValueError("WebGL stripping requires an isolated project")
+    prepare_binary_protocol(client)
     path = client / "Packages/manifest.json"
     manifest = json.loads(path.read_text("utf-8-sig"))
     # The client uses uGUI, server-authoritative collisions and its own 2D rigs.
     # LocalizationRuntime -> SmartStrings -> UIElements pulls in Physics and InputForUI.
     # SpriteMask -> Tilemap -> Physics2D pulls in a second physics backend.
-    for name in ("animationcore", "localizationruntime", "physics2d", "smartstrings", "spritemask", "uielements"):
+    for name in ("animationcore", "localizationruntime", "physics2d", "smartstrings", "spritemask", "uielements",
+                 "unitywebrequesttexture"):
         manifest["dependencies"].pop("com.unity.modules." + name, None)
     path.write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
-    shutil.copyfile(ROOT / "scripts/webgl-link.xml", client / "Assets/link.xml")
+    for link_file in ("link.xml", "link.substitutions.xml"):
+        shutil.copyfile(ROOT / "scripts" / ("webgl-" + link_file), client / "Assets" / link_file)
 
     if practice:
         # The separate practice installer reads the two original boot hashes after compilation.
@@ -108,7 +112,7 @@ def record_webgl_dependencies(client, output):
     output.write_bytes((json.dumps(dict(modules=modules, assemblies=sizes, managed_bytes=total),
                                    indent=2) + "\n").encode())
     print(f"Unity linker: {len(modules)} native modules, {total:,} managed bytes before IL2CPP")
-    unexpected = {"UIElements", "Physics", "Physics2D", "PhysicsBackendPhysX"} & set(modules)
+    unexpected = {"UIElements", "Physics", "Physics2D", "PhysicsBackendPhysX", "UnityWebRequestTexture"} & set(modules)
     if unexpected:
         print("Review WebGL dependencies:", sorted(unexpected))
 

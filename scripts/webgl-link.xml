@@ -3,8 +3,6 @@
     <!-- JsonUtility, typed HTTP responses and WebSocket callbacks. -->
     <type fullname="BuyuClient.Net.*" preserve="all" />
     <type fullname="&lt;&gt;f__AnonymousType*" preserve="all" />
-    <!-- Protobuf descriptors refer to generated accessors by name. -->
-    <type fullname="BuyuClient.Proto.*" preserve="all" />
     <!-- Include nested layout and content-manifest types. -->
     <type fullname="Buyu.Art*" preserve="fields" />
     <type fullname="BuyuClient.Theme.*" preserve="fields" />
