@@ -8,6 +8,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright
+from webgl_entry import MAX_BOOT
 
 SEA_X = {"shallow": 330, "coral": 748, "deep": 1170, "palace": 1590}
 
@@ -39,9 +40,12 @@ def main():
     actions = []
     requests = []
     player_files = {}
+    entry_bytes = 0
+    entering_player = False
     share = os.environ.get("BUYU_TEST_DUEL", "") if args.route == "duel" else ""
     join_room = None
     clock_start = None
+    opening_balance = None
 
     def on_frame(_):
         nonlocal frames
@@ -49,8 +53,10 @@ def main():
 
     def observe(response):
         nonlocal logged_in, login_seconds, block_bytes
-        nonlocal share, join_room, clock_start
+        nonlocal share, join_room, clock_start, opening_balance, entry_bytes
         path = urlsplit(response.url).path
+        if not entering_player and response.url.startswith(base + "/"):
+            entry_bytes += int(response.headers.get("content-length", 0))
         if response.status >= 400:
             errors.append(f"{response.status} {path}")
         if "/BuyuArt/" in path:
@@ -66,7 +72,10 @@ def main():
         if path.endswith(".wasm.br") and not response.headers.get("content-type", "").startswith("application/wasm"):
             errors.append("wrong WebAssembly MIME " + path)
         if path.endswith("/login") and response.ok and response.request.method == "POST":
-            logged_in = response.json().get("code") == 0
+            profile = response.json()
+            logged_in = profile.get("code") == 0
+            if logged_in and join_room is None:
+                opening_balance = (profile.get("profile") or {}).get("coins")
             if logged_in and login_seconds is None:
                 login_seconds = round(time.monotonic() - started, 3)
         if response.request.method != "POST" or args.route == "direct":
@@ -107,6 +116,18 @@ def main():
                 errors.append("challenge continuation is not bound to the played room")
             if clock_start is None or time.monotonic() - clock_start < 89:
                 errors.append("premature settlement")
+            score = result.get("final_score")
+            target = result.get("target_score")
+            credit = result.get("leisure_reward_coins")
+            balance = (data.get("profile") or {}).get("coins")
+            # The fixture issues a challenge from a zero-catch, minimum-score seat.
+            if (target != 100 or not isinstance(score, int) or score < 100 or
+                    result.get("beat_challenger") != (score > target) or
+                    credit != (2600 if score > target else 1800) or
+                    opening_balance is None or balance != opening_balance + credit):
+                errors.append("duel score or wallet credit mismatch")
+            print(f"duel score={score}, target={target}, credit={credit}, wallet={opening_balance}->{balance}",
+                  flush=True)
 
     base = args.base.rstrip("/")
     art = base + "/StreamingAssets/BuyuArt/"
@@ -153,6 +174,7 @@ def main():
             has_practice = practice.count() > 0
             if has_practice:
                 page.locator("#practice[data-ready]").wait_for(timeout=30000)
+                ready_seconds = time.monotonic() - started
                 page.screenshot(path=str(logs / "webgl-practice.png"))
                 page.locator("#aim").click()
                 page.mouse.click(100, 300)
@@ -165,7 +187,12 @@ def main():
                 if (logged_in or frames or errors or packages or player_files or
                         any(p.startswith(("/Build/", "/api/", "/StreamingAssets/")) for p in requests)):
                     raise SystemExit("Unexpected traffic before player consent " + str(errors))
-                print("Practice 6/6, no player, art package, account or room activity", flush=True)
+                if not 0 < entry_bytes <= MAX_BOOT:
+                    raise SystemExit(f"Invalid pre-consent transfer size {entry_bytes}")
+                print(f"Practice 6/6 ready_s={ready_seconds:.3f}, observed {entry_bytes:,} bytes, "
+                      "no player, art package, account or room activity", flush=True)
+                entering_player = True
+                started = time.monotonic()
                 page.locator("#enter").click()
                 practice.wait_for(state="detached", timeout=90000)
             end = time.monotonic() + args.timeout
