@@ -15,11 +15,17 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:8081")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--coral", action="store_true", help="Exercise landscape sea entry and WebSocket play")
     args = parser.parse_args()
     logs = Path(__file__).resolve().parents[1] / "logs"
     logs.mkdir(exist_ok=True)
     errors, packages, console = [], [], []
     logged_in = False
+    frames = 0
+
+    def on_frame(_):
+        nonlocal frames
+        frames += 1
 
     def observe(response):
         nonlocal logged_in
@@ -34,16 +40,33 @@ def main():
     base = args.base.rstrip("/")
     art = base + "/StreamingAssets/BuyuArt/"
     with urlopen(art + "theme_catalog.json", timeout=10) as reply:
-        theme = json.load(reply)["default_theme"]
+        config = json.load(reply)
+        theme = config["default_theme"]
+        if args.coral and config["orientation"] == "portrait":
+            raise SystemExit("--coral needs the landscape lobby")
     main_pack = "pack_" + theme + "_city_main.json"
     with urlopen(art + main_pack, timeout=10) as reply:
         blocks = {"blocks/" + b["sha256"] + ".bin" for b in json.load(reply)["blocks"]}
+    expected = blocks | {main_pack, "theme_catalog.json", "city_pack_catalog.json"}
+
+    def check_packages(stage):
+        print(f"{stage}: login={logged_in}, packages={len(packages)}, missing={len(expected-set(packages))}, "
+              f"unexpected={len(set(packages)-expected)}, errors={len(errors)}, ws_frames={frames}", flush=True)
+        if not logged_in or errors or set(packages) != expected or len(packages) != len(expected):
+            raise SystemExit(f"{stage} failed. Inspect logs/webgl-browser.log")
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel, headless=True,
                                      args=["--enable-unsafe-swiftshader", "--autoplay-policy=user-gesture-required"])
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 720})
-            page.on("console", lambda m: console.append(m.text))
+            def record(message):
+                console.append(message.text)
+                if message.type == "error" or "Exception:" in message.text:
+                    errors.append(message.text)
+
+            page.on("console", record)
+            page.on("websocket", lambda ws: ws.on("framereceived", on_frame))
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("dialog", lambda d: (errors.append(d.message), d.dismiss()))
             page.on("response", observe)
@@ -54,14 +77,42 @@ def main():
                 page.wait_for_timeout(500)
             page.wait_for_timeout(1500)
             page.screenshot(path=str(logs / "webgl-start.png"))
+            check_packages("boot")
+            if args.coral:
+                canvas = page.locator("canvas").first.bounding_box()
+
+                def click(x, y):
+                    page.mouse.click(canvas["x"] + canvas["width"] * x / 1920,
+                                     canvas["y"] + canvas["height"] * y / 1080, delay=180)
+
+                def wait_until(ready):
+                    deadline = time.monotonic() + args.timeout
+                    while not ready() and not errors and time.monotonic() < deadline:
+                        page.wait_for_timeout(250)
+                    page.wait_for_timeout(1200)
+
+                click(930, 745)
+                page.wait_for_timeout(2400)
+                page.screenshot(path=str(logs / "webgl-lobby.png"))
+                check_packages("lobby")
+                coral = "pack_" + theme + "_city_coral.json"
+                click(748, 734)
+                wait_until(lambda: coral in packages)
+                page.screenshot(path=str(logs / "webgl-prompt.png"))
+                expected.add(coral)
+                check_packages("before confirmation")
+                with urlopen(art + coral, timeout=10) as reply:
+                    expected.update("blocks/" + b["sha256"] + ".bin" for b in json.load(reply)["blocks"])
+                before = frames
+                click(1098, 716)
+                wait_until(lambda: frames - before >= 3 and expected.issubset(packages))
+                page.screenshot(path=str(logs / "webgl-table.png"))
+                check_packages("coral")
+                if frames - before < 3:
+                    raise SystemExit("Missing multiplayer WebSocket frames")
         finally:
             browser.close()
             (logs / "webgl-browser.log").write_text("\n".join(console + errors + packages), encoding="utf-8")
-    expected = blocks | {main_pack, "theme_catalog.json", "city_pack_catalog.json"}
-    print(f"login={logged_in}, packages={len(packages)}, missing={len(expected-set(packages))}, "
-          f"unexpected={len(set(packages)-expected)}, errors={len(errors)}")
-    if not logged_in or errors or set(packages) != expected or len(packages) != len(expected):
-        raise SystemExit("Boot check failed. Inspect logs/webgl-browser.log")
 
 
 if __name__ == "__main__":
