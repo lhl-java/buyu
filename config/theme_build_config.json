@@ -1,0 +1,13 @@
+{
+  "default_theme": "dao_q",
+  "orientation": "both",
+  "allow_runtime_theme_switch": true,
+  "cdn_base_url": "",
+  "version": "1",
+  "cities": [
+    {"sea": 1, "id": "main", "stage": "shallow", "name": "仙港与青澜浅海"},
+    {"sea": 2, "id": "coral", "stage": "coral", "name": "灵珊瑚礁"},
+    {"sea": 3, "id": "deep", "stage": "deep", "name": "玄渊深海"},
+    {"sea": 4, "id": "palace", "stage": "palace", "name": "东海龙宫"}
+  ]
+}
