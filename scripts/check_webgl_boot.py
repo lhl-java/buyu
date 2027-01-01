@@ -183,7 +183,8 @@ def main():
             raise SystemExit("--sea needs the landscape lobby")
     main_pack = "pack_" + theme + "_city_main.json"
     with urlopen(art + main_pack, timeout=10) as reply:
-        blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
+        blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]
+                  if not b.get("portraitOnly")}
     atlas = verify_web_atlas(art, theme)
     if set(blocks) & set(atlas):
         raise ValueError("atlas overlaps a PNG block")

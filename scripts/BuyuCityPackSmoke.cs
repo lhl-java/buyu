@@ -198,9 +198,34 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         manager.SetOrientation(UiOrientation.Landscape);
         yield return null;
         Capture("lobby-landscape", 1920, 1080);
-        manager.SetOrientation(UiOrientation.Portrait);
+        string portraitRoot = "assets/themes/" + manager.ActiveThemeKey + "/ui/portrait/";
+        bool PortraitReady() => BuyuArtLoader.Available(portraitRoot + "modal-shell.png") &&
+                                BuyuArtLoader.Available(portraitRoot + "bottom-dock.png") &&
+                                BuyuArtLoader.Available(portraitRoot + "top-header.png");
+        if (oldOrientation == UiOrientation.Landscape)
+        {
+            Check(!PortraitReady(), "landscape skips portrait UI");
+            panels.RequestOrientation(UiOrientation.Portrait, () => manager.SetOrientation(UiOrientation.Portrait));
+            while (liveGate.Busy && Button("secondary") == null) yield return null;
+            Check(liveGate.Busy && Button("secondary") != null, "portrait consent before change");
+            Button("secondary").OnSubmit(new BaseEventData(EventSystem.current));
+            while (liveGate.Busy) yield return null;
+            yield return null;
+            Check(manager.ActiveOrientation == UiOrientation.Landscape && !PortraitReady(), "cancel keeps landscape");
+            panels.RequestOrientation(UiOrientation.Portrait, () => manager.SetOrientation(UiOrientation.Portrait));
+            while (liveGate.Busy && Button("primary") == null) yield return null;
+            Check(liveGate.Busy && Button("primary") != null, "portrait prompt on retry");
+            Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+            while (liveGate.Busy) yield return null;
+        }
+        else manager.SetOrientation(UiOrientation.Portrait);
         yield return null;
+        Check(PortraitReady() && manager.ActiveOrientation == UiOrientation.Portrait, "verified portrait UI mounted");
         Capture("lobby-portrait", 1080, 1920);
+        manager.SetOrientation(UiOrientation.Landscape);
+        panels.RequestOrientation(UiOrientation.Portrait, () => manager.SetOrientation(UiOrientation.Portrait));
+        while (liveGate.Busy && Button("primary") == null) yield return null;
+        Check(!liveGate.Busy && manager.ActiveOrientation == UiOrientation.Portrait, "cached portrait switch");
         manager.SetOrientation(UiOrientation.Landscape);
         yield return OpenFeature("events", () => panels.OpenEventsPanel());
         Check(BuyuArtLoader.Available("assets/ornaments/stage-marker.png"), "event progress marker");

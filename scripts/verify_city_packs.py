@@ -94,6 +94,11 @@ def verify(url, source=ROOT):
                 downloaded[sha] = entries
             if downloaded[sha] & faces or "portrait" in block:
                 assert downloaded[sha] == {block["portrait"]} and block["portrait"] in faces
+            if cfg["orientation"] == "both":
+                portrait = {p for p in downloaded[sha] if "/ui/portrait/" in p}
+                assert portrait == (downloaded[sha] if block.get("portraitOnly") else set())
+            else:
+                assert "portraitOnly" not in block
             assert available.isdisjoint(downloaded[sha])
             available.update(downloaded[sha])
         return available

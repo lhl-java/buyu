@@ -242,7 +242,14 @@ def build(config, out, source=ROOT):
     packs = defaultdict(list)
     for (owner, seas), files in sorted(groups.items(), key=lambda item: str(item[0])):
         art_root = source / "buyu-image/buyu-image"
-        if "friends" in seas and "signin" not in seas:
+        if owner in THEMES and seas == (0,) and config["orientation"] == "both":
+            # Keep the pinned manifest shared. The portrait-only shell and docks
+            # are requested on portrait boot or before committing an orientation switch.
+            portrait = [p for p in files if "/ui/portrait/" in p]
+            blocks = list(export_blocks([p for p in files if "/ui/portrait/" not in p], art_root, out, hashes))
+            blocks.extend(dict(block, portraitOnly=True)
+                          for block in export_blocks(portrait, art_root, out, hashes))
+        elif "friends" in seas and "signin" not in seas:
             # The signed feature manifest lets a returning player request exactly
             # one avatar without mounting the entire roster on login.
             blocks = [dict(next(export_blocks([file], art_root, out, hashes)), portrait=file)
