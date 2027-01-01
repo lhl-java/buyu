@@ -117,7 +117,7 @@ test("UnityFS 9 expansion preserves LZ4 runs, aligned block offsets and followin
 
 // The injected code must leave every byte intact, including file padding, gaps and other resources.
 test("UnityFS color streams round trip through the browser restorer", () => {
-  const {encodeEngine, restoreEngine} = require("./webgl_engine.cjs");
+  const {encodeEngine, restoreEngine, splashContext} = require("./webgl_engine.cjs");
   const fs = Buffer.alloc(1024 * 1024 + 3 * 1920 * 1080);
   fs.write("UnityFS\0");
   fs.writeUInt32BE(9, 8);
@@ -133,7 +133,7 @@ test("UnityFS color streams round trip through the browser restorer", () => {
   assert.equal(plan[0], name + 116);
   assert.equal(plan[1], splash + 12);
   assert.ok(!packed.equals(fs));
-  const restore = vm.runInNewContext("(" + restoreEngine.toString() + ")", {Math, Uint8Array});
+  const restore = vm.runInNewContext("(" + restoreEngine.toString() + ")", {Math, Uint8Array, splashContext});
   restore(new Uint8Array(packed.buffer, packed.byteOffset, packed.length), ...plan);
   assert.ok(packed.equals(fs));
   assert.throws(() => restoreEngine(Buffer.alloc(8), 24, -1, []), /skybox/);

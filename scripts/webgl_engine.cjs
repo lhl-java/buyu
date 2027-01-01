@@ -1,6 +1,24 @@
 // Standard UnityFS storage is restored before Unity opens data.unity3d.
-// Only the encoder needs Node. Include just restoreEngine in the player.
-function restoreEngine(bytes, cube, start, runs) {
+// Only the encoder needs Node. Only the restoration code ships.
+// Decode in image order. All predictors use pixels already available to the
+// reader, including the same-position green residual for the two chroma planes.
+function splashContext(bytes, start) {
+  function magnitude(i) {
+    if (i < start) return 0;
+    const x = bytes[i];
+    return x < 128 ? x : 256 - x;
+  }
+  return function bin(j, base) {
+    const v = 3 * (magnitude(j - 1) + magnitude(j - 1920)) +
+      magnitude(j - 1921) + magnitude(j - 1919) + magnitude(j - 2) +
+      magnitude(j - 3840) + magnitude(j - 1918) + magnitude(j - 3841) +
+      (base > start ? 2 * magnitude(start + j - base) : 0);
+    const k = 31 - Math.clz32(1 + v);
+    return k < 7 ? k : 7;
+  };
+}
+
+function restoreEngine(bytes, cube, start, runs, context = splashContext) {
   if (cube >= 0) {
     const count = 131070;
     if (cube + 4 * count > bytes.length) throw Error("Invalid skybox offset");
@@ -18,18 +36,13 @@ function restoreEngine(bytes, cube, start, runs) {
   const size = 1920 * 1080;
   if (start + 3 * size > bytes.length || runs.length !== 24) throw Error("Invalid splash offsets");
   const copy = new Uint8Array(size);
-  function magnitude(i) {
-    const x = bytes[i];
-    return Math.min(x, 256 - x);
-  }
+  const binOf = context(bytes, start);
   for (let plane = 0; plane < 3; plane++) {
     const base = start + plane * size;
     copy.set(bytes.subarray(base, base + size));
     const next = runs.slice(plane * 8, plane * 8 + 8);
     for (let j = base; j < base + size; j++) {
-      const v = (j > start ? magnitude(j - 1) : 0) + (j >= start + 1920 ? magnitude(j - 1920) : 0) +
-        (j > start + 1921 ? magnitude(j - 1921) + magnitude(j - 1919) : 0);
-      const bin = Math.min(7, 31 - Math.clz32(1 + v));
+      const bin = binOf(j, base);
       bytes[j] = copy[next[bin]++];
     }
     for (let bin = 0; bin < 8; bin++) {
@@ -66,18 +79,13 @@ function encodeEngine(bytes) {
     start = at + 12;
     const bins = Buffer.alloc(size);
     const scratch = Buffer.alloc(size);
-    function magnitude(i) {
-      const v = bytes[i];
-      return Math.min(v, 256 - v);
-    }
+    const binOf = splashContext(bytes, start);
     // Encode backwards so every lookup sees the original neighboring samples.
     for (let plane = 2; plane >= 0; plane--) {
       const base = start + plane * size;
       const histogram = Array(8).fill(0);
       for (let j = base; j < base + size; j++) {
-        const v = (j > start ? magnitude(j - 1) : 0) + (j >= start + 1920 ? magnitude(j - 1920) : 0) +
-          (j > start + 1921 ? magnitude(j - 1921) + magnitude(j - 1919) : 0);
-        const bin = Math.min(7, 31 - Math.clz32(1 + v));
+        const bin = binOf(j, base);
         bins[j - base] = bin;
         histogram[bin]++;
       }
@@ -91,4 +99,4 @@ function encodeEngine(bytes) {
   return cube < 0 && start < 0 ? null : [cube, start, runs];
 }
 
-module.exports = {encodeEngine, restoreEngine};
+module.exports = {encodeEngine, restoreEngine, splashContext};
