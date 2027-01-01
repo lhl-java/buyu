@@ -3,7 +3,13 @@
 // The loader restores the original file in place before IL2CPP sees it.
 const zlib = require("node:zlib");
 
+const {encodeEngine, restoreEngine} = require("./webgl_engine.cjs");
+
 function metadata(data) {
+  return entry(data, "Il2CppData/Metadata/global-metadata.dat");
+}
+
+function entry(data, name) {
   if (data.toString("ascii", 0, 16) !== "UnityWebData1.0\0") return null;
   const end = data.readUInt32LE(16);
   if (end > data.length) throw new Error("Invalid UnityWebData header");
@@ -15,7 +21,7 @@ function metadata(data) {
     if (i + length > end || offset < end || offset + size > data.length) {
       throw new Error("Invalid UnityWebData entry");
     }
-    if (data.toString("utf8", i, i + length) === "Il2CppData/Metadata/global-metadata.dat") {
+    if (data.toString("utf8", i, i + length) === name) {
       return data.subarray(offset, offset + size);
     }
     i += length;
@@ -25,7 +31,7 @@ function metadata(data) {
 
 // Self-contained. This exact function is injected into the staged Unity loader
 // and used during the build for byte comparison. Accept unfiltered data too.
-function restoreMetadata(bytes) {
+function restoreMetadata(bytes, columns = {}) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const read = i => view.getUint32(i, true);
   if (read(0) !== 0x31555942) return;
@@ -38,16 +44,19 @@ function restoreMetadata(bytes) {
     if (!mode) continue;
     const start = read(i), size = read(i + 4), count = tag & 0x3fffffff;
     const width = size / count;
-    if (mode > 2 || start < end || size > 1048576 || start + size > bytes.length ||
+    const selection = columns[i];
+    if ((mode === 3 && (typeof selection !== "string" || selection.length !== width || /[^01]/.test(selection))) ||
+        start < end || size > 1048576 || start + size > bytes.length ||
         !Number.isInteger(width) || width < 2 || width > 128) throw Error("Invalid metadata table");
     end = start + size;
     if (scratch.length < size) scratch = new Uint8Array(size);
     scratch.set(bytes.subarray(start, end));
     let pos = 0;
     for (let col = 0; col < width; col++) {
+      const predict = mode === 2 || (mode === 3 && selection[col] === "1");
       let value = 0;
       for (let j = start + col; j < end; j += width) {
-        value = (mode === 2 ? value : 0) + scratch[pos++];
+        value = (predict ? value : 0) + scratch[pos++];
         bytes[j] = value;
       }
     }
@@ -60,7 +69,7 @@ function estimate(bytes) {
   return zlib.brotliCompressSync(bytes, {params: {[zlib.constants.BROTLI_PARAM_QUALITY]: 5}}).length;
 }
 
-function encodeMetadata(bytes) {
+function encodeMetadata(bytes, columns) {
   if (!bytes || bytes.length < 548 || bytes.readUInt32LE(0) !== 0xfab11baf ||
       bytes.readUInt32LE(4) !== 113 || bytes.readUInt32LE(8) !== 548) return false;
   let changed = false;
@@ -81,26 +90,51 @@ function encodeMetadata(bytes) {
       }
     }
     const a = estimate(plain), b = estimate(delta);
-    if (Math.min(a, b) >= estimate(table)) continue;
-    (a <= b ? plain : delta).copy(table);
-    bytes.writeUInt32LE(count + (a <= b ? 0x40000000 : 0x80000000), i + 8);
+    const original = estimate(table);
+    let choice = a <= b ? 1 : 2;
+    let encoded = a <= b ? plain : delta;
+    if (size >= 4096) {
+      // IDs and offsets benefit from delta coding. Flags and enum fields often do not.
+      const mixed = Buffer.alloc(size);
+      let flags = "";
+      for (let start = 0; start < size; start += count) {
+        const x = plain.subarray(start, start + count), y = delta.subarray(start, start + count);
+        const predict = estimate(y) < estimate(x);
+        flags += predict ? "1" : "0";
+        (predict ? y : x).copy(mixed, start);
+      }
+      if (estimate(mixed) + flags.length + 16 < Math.min(original, a, b)) {
+        choice = 3;
+        columns[i] = flags;
+        encoded = mixed;
+      }
+    }
+    if (choice !== 3 && Math.min(a, b) >= original) continue;
+    encoded.copy(table);
+    bytes.writeUInt32LE(count + choice * 0x40000000, i + 8);
     changed = true;
   }
   if (changed) bytes.writeUInt32LE(0x31555942, 0); // BYU1
   return changed;
 }
 
-function packData(raw, loader, compress) {
+function packData(raw, loader, compress, filterEngine = false) {
   const hook = "m.FS_createDataFile(f,null,h,!0,!0,!0)";
   if (loader.split(hook).length !== 2 || loader.includes("function restoreMetadata(")) return null;
   const filtered = Buffer.from(raw);
-  if (!encodeMetadata(metadata(filtered))) return null;
+  const columns = {};
+  if (!encodeMetadata(metadata(filtered), columns)) return null;
+  const plan = filterEngine && encodeEngine(entry(filtered, "data.unity3d"));
   const out = compress(filtered);
   const test = zlib.brotliDecompressSync(out, {maxOutputLength: raw.length});
   const file = metadata(test);
-  restoreMetadata(new Uint8Array(file.buffer, file.byteOffset, file.byteLength));
+  restoreMetadata(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), columns);
+  if (plan) restoreEngine(entry(test, "data.unity3d"), ...plan);
   if (!raw.equals(test)) throw new Error("Metadata byte comparison failed");
-  const restore = 'if(f==="Il2CppData/Metadata/global-metadata.dat")(' + restoreMetadata.toString() + ')(h);';
+  let restore = 'if(f==="Il2CppData/Metadata/global-metadata.dat")(' + restoreMetadata.toString() +
+    ')(h,' + JSON.stringify(columns) + ');';
+  if (plan) restore += 'if(f==="data.unity3d")(' + restoreEngine.toString() +
+    ')(h,' + JSON.stringify(plan).slice(1, -1) + ');';
   return {out, loader: loader.replace(hook, () => restore + hook)};
 }
 

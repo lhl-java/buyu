@@ -114,3 +114,46 @@ test("UnityFS 9 expansion preserves LZ4 runs, aligned block offsets and followin
   raw[57 + 114] = 0;
   assert.throws(() => expandArchive(raw), /Invalid LZ4 match/);
 });
+
+// The injected code must leave every byte intact, including file padding, gaps and other resources.
+test("UnityFS color streams round trip through the browser restorer", () => {
+  const {encodeEngine, restoreEngine} = require("./webgl_engine.cjs");
+  const fs = Buffer.alloc(1024 * 1024 + 3 * 1920 * 1080);
+  fs.write("UnityFS\0");
+  fs.writeUInt32BE(9, 8);
+  const name = 128, splash = 700000;
+  fs.write("Default-Skybox-Cubemap", name);
+  fs.writeUInt32LE(128, name + 28);
+  fs.writeUInt32LE(128, name + 32);
+  fs.writeUInt32LE(524280, name + 112);
+  fs.fill(Buffer.from([0, 1, 5, 255, 3, 240, 127, 59]), name + 116);
+  fs.write("425247318007000038040000", splash, "hex");
+  const packed = Buffer.from(fs);
+  const plan = encodeEngine(packed);
+  assert.equal(plan[0], name + 116);
+  assert.equal(plan[1], splash + 12);
+  assert.ok(!packed.equals(fs));
+  const restore = vm.runInNewContext("(" + restoreEngine.toString() + ")", {Math, Uint8Array});
+  restore(new Uint8Array(packed.buffer, packed.byteOffset, packed.length), ...plan);
+  assert.ok(packed.equals(fs));
+  assert.throws(() => restoreEngine(Buffer.alloc(8), 24, -1, []), /skybox/);
+  assert.throws(() => restoreEngine(Buffer.alloc(8), -1, 0, []), /splash/);
+  fs.writeUInt32BE(10, 8);
+  assert.equal(encodeEngine(fs), null);
+});
+
+test("mixed metadata predictors require an exact per-column map", () => {
+  const file = metadata(fixture());
+  file.writeUInt32LE(0x31555942);
+  file.writeUInt32LE(0xc0000000 + 16000, 16);
+  for (const plan of [{}, {8: "110"}, {8: "11200000"}]) {
+    assert.throws(() => restoreMetadata(file, plan), /Invalid metadata/);
+  }
+  const table = file.subarray(548);
+  table.fill(0);
+  table.fill(1, 0, 2 * 16000);
+  restoreMetadata(file, {8: "10000000"});
+  assert.equal(table[8], 2);
+  assert.equal(table[9], 1);
+  assert.equal(table[8 * 255], 0);
+});

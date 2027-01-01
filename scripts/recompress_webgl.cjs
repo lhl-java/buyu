@@ -73,14 +73,17 @@ async function repack(file, magic) {
     const expanded = expandArchive(raw);
     const filtered = packData(raw, loader, compress);
     const archive = expanded && packData(expanded, loader, compress);
+    const engine = expanded && packData(expanded, loader, compress, true);
     result = await baseline;
-    for (const candidate of [filtered, archive]) {
+    for (const candidate of [filtered, archive, engine]) {
       if (!candidate) continue;
       const overhead = Buffer.byteLength(candidate.loader) - Buffer.byteLength(loader);
-      const saved = patched ? result.length - candidate.out.length :
+      const saved = patched ? result.length + Buffer.byteLength(patched.source) -
+        candidate.out.length - Buffer.byteLength(candidate.loader) :
         Math.min(original.length, result.length) - candidate.out.length - overhead;
       if (saved > 0) {
-        console.log(candidate === archive ? "UnityFS additional saving:" :
+        console.log(candidate === engine ? "Engine and splash filters net saving:" :
+                    candidate === archive ? "UnityFS additional saving:" :
                     "IL2CPP metadata net saving including loader:", saved);
         patched = {script, source: candidate.loader};
         result = candidate.out;
