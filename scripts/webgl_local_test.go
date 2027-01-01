@@ -2,12 +2,13 @@
 package server_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
 	"testing"
+	"time"
 
 	"buyu_fishing/internal/platform"
 	"buyu_fishing/internal/server"
@@ -34,21 +35,12 @@ func TestBuyuWebGLBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sv.Close()
-	if proxy != "" {
-		cmd := exec.Command(os.Getenv("BUYU_TEST_PYTHON"), "-B", "scripts/check_webgl_proxy.py",
-			proxy, sv.HTTPAddr(), strconv.Itoa(int(sv.WSPort())), strconv.Itoa(int(sv.AdvertisedWSPort())))
-		cmd.Dir = filepath.Join("..", "..", "..")
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			t.Fatal(err)
-		}
-		return
+	endpoints := map[string]string{
+		"http":   sv.HTTPAddr(),
+		"ws":     fmt.Sprint(sv.WSPort()),
+		"public": fmt.Sprint(sv.AdvertisedWSPort()),
 	}
-	route := os.Getenv("BUYU_TEST_ROUTE")
-	cmd := exec.Command(os.Getenv("BUYU_TEST_PYTHON"), "-B", "scripts/check_webgl_boot.py",
-		"--sea", os.Getenv("BUYU_TEST_SEA"), "--base", os.Getenv("BUYU_TEST_BASE"),
-		"--server", "http://"+sv.HTTPAddr(), "--timeout", "100", "--route", route)
-	if route == "duel" {
+	if os.Getenv("BUYU_TEST_ROUTE") == "duel" {
 		// Mint a real challenge from an independent seat, without any wallet award.
 		const challenger = 501234
 		join, _, _, err := sv.Manager().StartBlitzClimaxRoom(t.Context(), challenger, "出题人", 0, 2,
@@ -60,12 +52,31 @@ func TestBuyuWebGLBrowser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd.Env = append(os.Environ(), "BUYU_TEST_DUEL="+result.DuelCode)
+		endpoints["duel"] = result.DuelCode
 	}
-	cmd.Dir = filepath.Join("..", "..", "..")
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+
+	// The parent runs every browser against this one isolated server.
+	dir := os.Getenv("BUYU_TEST_FIXTURE")
+	if dir == "" {
+		t.Fatal("missing fixture directory")
+	}
+	data, err := json.Marshal(endpoints)
+	if err != nil {
 		t.Fatal(err)
+	}
+	pending := filepath.Join(dir, "starting.json")
+	if err := os.WriteFile(pending, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(pending, filepath.Join(dir, "ready.json")); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "done")); err == nil {
+			return
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

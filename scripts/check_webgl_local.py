@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from build_city_packs import CONFIG, ROOT, THEMES
@@ -20,6 +22,7 @@ def main():
     parser.add_argument("--theme", choices=THEMES, default=json.loads(CONFIG.read_text("utf-8"))["default_theme"])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=(*SEA_X, "all"), default="all")
+    mode.add_argument("--parallel", action="store_true", help="Keep one independent Chrome per sea live through firing")
     mode.add_argument("--route", choices=("codex", "panels", "workshop", "blitz", "duel"))
     mode.add_argument("--proxy", type=Path, help="Check the Nginx or Caddy template with a local executable and openssl")
     parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
@@ -46,15 +49,20 @@ def main():
     if target.exists():
         raise SystemExit("Integration test path already exists in the server checkout")
     env = dict(os.environ, GAME_AUTH_MODE="sandbox", GAME_PAY_MODE="sandbox", BUYU_ENABLE_LOCAL_OLLAMA="0",
-               BUYU_TEST_PYTHON=sys.executable)
+               BUYU_TEST_ROUTE=args.route or "direct")
     env.pop("BUYU_TEST_TLS_PROXY", None)
+    env.pop("BUYU_TEST_BARRIER", None)
     if args.proxy:
         env["BUYU_TEST_TLS_PROXY"] = str(args.proxy.resolve(strict=True))
         env["BUYU_TEST_THEME"] = args.theme
     providers = json.loads((server / "config/free_llm_providers.json").read_text("utf-8"))
     for provider in providers["providers"]:
         env.pop(provider.get("api_key_env", ""), None)
-    with preview.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd, tempfile.TemporaryDirectory() as tmp:
+    class PreviewServer(preview.ThreadingHTTPServer):
+        # Four independent browser profiles open several HTTP/1.1 sockets each.
+        request_queue_size = 128
+
+    with PreviewServer(("127.0.0.1", 0), handler) as httpd, tempfile.TemporaryDirectory() as tmp:
         base = f"http://127.0.0.1:{httpd.server_port}"
         env["BUYU_TEST_BASE"] = base
         overlay = Path(tmp) / "overlay.json"
@@ -64,13 +72,42 @@ def main():
         worker.start()
         try:
             verify(base + "/StreamingAssets/BuyuArt", args.source)
-            seas = SEA_X if args.sea == "all" else (args.sea,)
-            for sea in ("coral",) if args.route or args.proxy else seas:
-                env["BUYU_TEST_SEA"] = sea
-                env["BUYU_TEST_ROUTE"] = args.route or "direct"
-                subprocess.run(["go", "test", "-overlay=" + str(overlay), "-timeout=420s", "-count=1",
-                                "-v", "-run=^TestBuyuWebGLBrowser$", "./internal/server"],
-                               env=env, cwd=server, check=True)
+            env["BUYU_TEST_FIXTURE"] = tmp
+            ready = Path(tmp) / "ready.json"
+            command = ["go", "test", "-overlay=" + str(overlay), "-timeout=900s", "-count=1",
+                       "-v", "-run=^TestBuyuWebGLBrowser$", "./internal/server"]
+            with subprocess.Popen(command, env=env, cwd=server) as fixture:
+                try:
+                    deadline = time.monotonic() + 120
+                    while not ready.is_file():
+                        if fixture.poll() is not None or time.monotonic() > deadline:
+                            raise SystemExit("Local battle server did not start")
+                        time.sleep(0.1)
+                    endpoints = json.loads(ready.read_text("utf-8"))
+                    env["BUYU_TEST_DUEL"] = endpoints.get("duel", "")
+
+                    def journey(sea):
+                        subprocess.run([sys.executable, "-B", "scripts/check_webgl_boot.py",
+                                        "--sea", sea, "--base", base, "--server", "http://" + endpoints["http"],
+                                        "--timeout", "100", "--route", env["BUYU_TEST_ROUTE"]],
+                                       env=env, cwd=ROOT, check=True, timeout=420)
+
+                    if args.proxy:
+                        subprocess.run([sys.executable, "-B", "scripts/check_webgl_proxy.py",
+                                        env["BUYU_TEST_TLS_PROXY"], endpoints["http"], endpoints["ws"],
+                                        endpoints["public"]], env=env, cwd=ROOT, check=True, timeout=420)
+                    elif args.parallel:
+                        env["BUYU_TEST_BARRIER"] = tmp
+                        with ThreadPoolExecutor(max_workers=len(SEA_X)) as pool:
+                            list(pool.map(journey, SEA_X))
+                    else:
+                        seas = SEA_X if args.sea == "all" else (args.sea,)
+                        for sea in ("coral",) if args.route else seas:
+                            journey(sea)
+                finally:
+                    (Path(tmp) / "done").touch()
+                if fixture.wait() != 0:
+                    raise SystemExit("Local battle server failed")
         finally:
             httpd.shutdown()
             worker.join()

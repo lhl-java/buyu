@@ -27,13 +27,18 @@ def main():
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
     args = parser.parse_args()
     logs = Path(__file__).resolve().parents[1] / "logs"
-    if args.route != "direct":
+    barrier = os.environ.get("BUYU_TEST_BARRIER")
+    if barrier:
+        if not args.sea or args.route != "direct":
+            parser.error("Parallel journeys require a direct sea entry")
+        logs = logs / "parallel" / args.sea
+    elif args.route != "direct":
         if args.sea != "coral":
             parser.error("Use --sea coral for a named test route")
         logs /= args.route
     elif args.sea and args.sea != "coral":
         logs /= args.sea
-    logs.mkdir(exist_ok=True)
+    logs.mkdir(parents=True, exist_ok=True)
     errors, packages, console = [], [], []
     logged_in = False
     login_seconds = None
@@ -217,6 +222,29 @@ def main():
             page.on("response", observe)
             page.on("request", lambda r: requests.append(urlsplit(r.url).path))
             page.on("requestfailed", lambda r: errors.append(f"{r.failure} {urlsplit(r.url).path}"))
+            def synchronize(stage):
+                if not barrier:
+                    return
+                root = Path(barrier)
+                (root / f"{stage}-{args.sea}").touch(exist_ok=False)
+                deadline = time.monotonic() + args.timeout
+                while not all((root / f"{stage}-{sea}").exists() for sea in SEA_X):
+                    if errors or time.monotonic() >= deadline:
+                        raise SystemExit(f"{args.sea} failed waiting for all browsers at {stage}")
+                    page.wait_for_timeout(150)
+                if stage == "start":
+                    return
+                renderer = page.locator("canvas").first.evaluate("""canvas => {
+                    const gl = canvas.getContext('webgl2')
+                    if (!gl || gl.isContextLost()) return null
+                    const info = gl.getExtension('WEBGL_debug_renderer_info')
+                    return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)
+                }""")
+                if not renderer:
+                    raise SystemExit(f"{args.sea} lost WebGL at {stage}")
+                print(f"parallel {stage} {args.sea} {renderer}", flush=True)
+
+            synchronize("start")
             started = time.monotonic()
             page.goto(base + "/?mute=1&server=" + quote(args.server, safe=""), timeout=90000)
             practice = page.locator("#practice")
@@ -284,6 +312,7 @@ def main():
                 page.wait_for_timeout(2400)
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
                 check_packages("lobby")
+                synchronize("lobby")
                 panels = {
                     "codex": [("codex", 644, 950)],
                     "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("ranking", 1590, 950),
@@ -369,6 +398,13 @@ def main():
                 if not shots_confirmed:
                     raise SystemExit(f"No local firing broadcast after {shots_sent} requests")
                 check_packages("local shot")
+                if barrier:
+                    synchronize("table")
+                    before = frames
+                    wait_until(lambda: frames - before >= 3)
+                    if frames - before < 3:
+                        raise SystemExit(f"{args.sea} stopped receiving table frames")
+                    check_packages(f"parallel {args.sea}")
                 if args.route == "duel":
                     wait_until(lambda: "settle" in actions)
                     page.wait_for_timeout(1800)
