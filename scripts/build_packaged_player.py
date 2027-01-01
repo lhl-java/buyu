@@ -66,6 +66,21 @@ def stage(stage_root, config, practice=False):
     return client
 
 
+def webgl_splash(client, mode):
+    name = "loading-shell-empty"
+    source = client.parent / "buyu-image/buyu-image/assets/ui/ui-fidelity-v4" / (name + ".png")
+    staged = client / "Assets/Resources/Buyu/Boot" / (name + ".bytes")
+    if mode == "encode" and not staged.exists():
+        return  # Protocol-only test fixture.
+    node = shutil.which("node")
+    if not node:
+        if source.read_bytes() != staged.read_bytes():
+            raise ValueError("Cannot verify the encoded WebGL splash without Node")
+        return
+    subprocess.run([node, str(ROOT / "scripts/webgl_boot.cjs"), mode, str(source), str(staged),
+                    str(client / "Assets/Plugins/WebGL/BuyuBoot.jslib")], check=True)
+
+
 def prepare_webgl(client, *, practice=False):
     """Only change the disposable player project. Desktop and PlayMode keep their modules."""
     if client.resolve() == (ROOT / "buyu-client").resolve():
@@ -86,6 +101,7 @@ def prepare_webgl(client, *, practice=False):
     if practice:
         # The separate practice installer reads the two original boot hashes after compilation.
         return
+    webgl_splash(client, "encode")
     # The source catalog has already been checked against the original PNGs by build().
     # Runtime integrity uses build-pinned catalog and block hashes, not per-frame hashes.
     catalog = client / "Assets/Resources/Buyu/art-database.json"
@@ -166,7 +182,10 @@ def publish(workspace, config, target, practice=False):
         resources = workspace / "buyu-client/Assets/Resources/Buyu"
         atlas = verify_web_atlas(remote.resolve().as_uri(), theme, resources / "web-atlas.json")
         if not practice:
+            webgl_splash(workspace / "buyu-client", "verify")
             for path in BOOT_ART:
+                if path.endswith("/loading-shell-empty.png"):
+                    continue
                 png = workspace / "buyu-image/buyu-image" / path
                 if (resources / "Boot" / (png.stem + ".bytes")).read_bytes() != png.read_bytes():
                     raise ValueError("Direct player must retain original loading art")
