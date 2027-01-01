@@ -5,6 +5,7 @@ const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const {packData} = require("./webgl_metadata.cjs");
 const {expandArchive} = require("./webgl_archive.cjs");
+const {packWasm} = require("./webgl_wasm.cjs");
 
 // An unchanged IL2CPP executable can take minutes to compress. A previous
 // response is reusable only if it decodes to the entire current byte stream.
@@ -51,7 +52,23 @@ async function repack(file, magic) {
   const script = file.replace(/\.(wasm|data)\.br$/, ".loader.js");
   const loader = fs.readFileSync(script, "utf8");
   if (file.endsWith(".wasm.br")) {
+    const marker = "wasmFileSize:" + raw.length;
+    const packed = loader.split(marker).length === 2 && packWasm(raw);
+    const candidate = packed && (previousStream(file, packed, original.length) ||
+      compressAsync(packed, options(packed)));
     result = await baseline;
+    if (candidate) {
+      const bytes = await candidate;
+      const source = loader.replace(marker, "wasmFileSize:" + packed.length);
+      const saved = Math.min(original.length, result.length) - bytes.length -
+        (Buffer.byteLength(source) - Buffer.byteLength(loader));
+      if (saved > 0) {
+        if (!zlib.brotliDecompressSync(bytes).equals(packed)) throw new Error("Wasm byte comparison failed");
+        console.log("Wasm initial memory repack net saving:", saved);
+        patched = {script, source};
+        result = bytes;
+      }
+    }
   } else {
     const expanded = expandArchive(raw);
     const filtered = packData(raw, loader, compress);
@@ -76,8 +93,8 @@ async function repack(file, magic) {
     try {
       if (!fs.readFileSync(tmp).equals(result)) throw new Error("Brotli write failed");
       if (patched) {
-        // packData restored and checked the full original stream. Only a
-        // complete staging directory is copied to the local test output.
+        // The selected filter verified the restored bytes or initial memory.
+        // Only a complete staging directory is copied to local test output.
         fs.writeFileSync(patched.script, patched.source);
       } else if (!zlib.brotliDecompressSync(result).equals(raw)) {
         throw new Error("Brotli byte comparison failed for " + file);
