@@ -69,3 +69,48 @@ test("reject malformed file bounds, table lengths and encoding tags", () => {
     assert.throws(() => restoreMetadata(file), /Invalid metadata/);
   }
 });
+
+test("UnityFS 9 expansion preserves LZ4 runs, aligned block offsets and following WebData entries", () => {
+  const {expandArchive} = require("./webgl_archive.cjs");
+  const fs = Buffer.alloc(144);
+  fs.write("UnityFS\0");
+  fs.writeUInt32BE(9, 8);
+  fs.write("1\0b\0", 12);
+  fs.writeBigUInt64BE(144n, 16);
+  fs.writeUInt32BE(62, 24);
+  fs.writeUInt32BE(60, 28);
+  fs.writeUInt32BE(0x243, 32);
+  fs.set([0xf0, 45], 48); // Literal-only directory
+  const info = fs.subarray(50, 110);
+  info.writeUInt32BE(2, 16);
+  info.writeUInt32BE(26, 20);
+  info.writeUInt32BE(11, 24);
+  info.writeUInt16BE(3, 28);
+  info.writeUInt32BE(1, 38);
+  info.writeUInt32BE(1, 42);
+  info.writeBigUInt64BE(16n, 48);
+  fs.set([0x1f, 120, 1, 0, 1, 0x50, 1, 2, 3, 4, 5], 112);
+  fs[128] = 42;
+  const raw = Buffer.alloc(57 + fs.length + 1);
+  raw.write("UnityWebData1.0\0");
+  for (const [i, n] of [57, 57, 144, 12].entries()) raw.writeUInt32LE(n, 16 + 4 * i);
+  raw.write("data.unity3d", 32);
+  raw.writeUInt32LE(201, 44);
+  raw.writeUInt32LE(1, 48);
+  raw.writeUInt32LE(1, 52);
+  raw[56] = 65;
+  fs.copy(raw, 57);
+  raw[201] = 99;
+  const output = expandArchive(raw);
+  const body = output.subarray(57);
+  assert.equal(output.readUInt32LE(44), 217);
+  assert.equal(body.readBigUInt64BE(16), 160n);
+  assert.equal(body.readBigUInt64BE(48 + 48), 32n);
+  assert.deepEqual(body.subarray(112, 133), Buffer.alloc(21, 120));
+  assert.deepEqual([...body.subarray(133, 138)], [1, 2, 3, 4, 5]);
+  assert.equal(body[144], 42);
+  assert.equal(output[217], 99);
+  assert.equal(expandArchive(output), null);
+  raw[57 + 114] = 0;
+  assert.throws(() => expandArchive(raw), /Invalid LZ4 match/);
+});

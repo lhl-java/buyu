@@ -4,6 +4,7 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const {packData} = require("./webgl_metadata.cjs");
+const {expandArchive} = require("./webgl_archive.cjs");
 
 // An unchanged IL2CPP executable can take minutes to compress. A previous
 // response is reusable only if it decodes to the entire current byte stream.
@@ -52,13 +53,18 @@ async function repack(file, magic) {
   if (file.endsWith(".wasm.br")) {
     result = await baseline;
   } else {
-    const candidate = packData(raw, loader, compress);
+    const expanded = expandArchive(raw);
+    const filtered = packData(raw, loader, compress);
+    const archive = expanded && packData(expanded, loader, compress);
     result = await baseline;
-    if (candidate) {
+    for (const candidate of [filtered, archive]) {
+      if (!candidate) continue;
       const overhead = Buffer.byteLength(candidate.loader) - Buffer.byteLength(loader);
-      const saved = Math.min(original.length, result.length) - candidate.out.length - overhead;
+      const saved = patched ? result.length - candidate.out.length :
+        Math.min(original.length, result.length) - candidate.out.length - overhead;
       if (saved > 0) {
-        console.log("IL2CPP metadata net saving including loader:", saved);
+        console.log(candidate === archive ? "UnityFS additional saving:" :
+                    "IL2CPP metadata net saving including loader:", saved);
         patched = {script, source: candidate.loader};
         result = candidate.out;
       }
