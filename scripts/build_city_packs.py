@@ -14,7 +14,7 @@ ORIENTATIONS = ("both", "portrait", "landscape")
 CONFIG = ROOT / "config/theme_build_config.json"
 FEATURES = {"codex": "灵鱼图鉴", "events": "灵海寻宝", "profile": "护法名将",
             "cannons": "炮台", "shop": "商城", "rooms": "多人房间",
-            "signin": "迎新", "ranking": "排行", "bag": "背包", "settings": "音画设置"}
+            "signin": "迎新", "ranking": "排行", "bag": "背包", "settings": "音画设置", "friends": "道友与同桌组队"}
 BLOCK_LIMIT = 4 * 1024 * 1024
 BOOT_ART = ("assets/ui/hud/progress-fill.png", "assets/ui/ui-fidelity-v4/loading-shell-empty.png")
 
@@ -81,7 +81,7 @@ def classify(path, config, fish):
     if category == "cannons" and actor.startswith("batch-"):
         return ("common", (*fish, "rooms") if path.endswith("-barrel.png") else tuple(fish))
     if path == "assets/ui/ui-fidelity-v4/signin-fishing-hero.png":
-        return ("common", ("signin",))
+        return ("common", ("signin", "friends"))
     if path == "assets/ui/ui-fidelity-v4/ranking-champion-podium.png":
         return ("common", ("ranking",))
     # The gold medal also appears on the tasks panel. Only the other two can wait.
@@ -102,6 +102,12 @@ def classify(path, config, fish):
         return ("common", ("settings",))
     if category == "illustrations" or path == "assets/ornaments/stage-marker.png":
         return ("common", ("events",))
+    # Only the default avatar is a startup dependency. Profile selection,
+    # rankings, friends and multiplayer seats share identical portrait blocks.
+    if category == "characters" and (actor == "portraits" or
+            actor.startswith("classics-") and path.endswith("-portrait.png")):
+        if path != "assets/characters/portraits/fisher.png":
+            return ("common", (*fish, "friends", "profile", "ranking"))
     if (category == "characters" and actor.startswith("classics-") and not path.endswith("-portrait.png")
             or category == "animations" and actor == "dao-child" and parts[3] != "celebrate"):
         return ("common", ("profile",))
@@ -235,7 +241,14 @@ def build(config, out, source=ROOT):
             groups[key].append(path)
     packs = defaultdict(list)
     for (owner, seas), files in sorted(groups.items(), key=lambda item: str(item[0])):
-        blocks = list(export_blocks(files, source / "buyu-image/buyu-image", out, hashes))
+        art_root = source / "buyu-image/buyu-image"
+        if "friends" in seas and "signin" not in seas:
+            # The signed feature manifest lets a returning player request exactly
+            # one avatar without mounting the entire roster on login.
+            blocks = [dict(next(export_blocks([file], art_root, out, hashes)), portrait=file)
+                      for file in sorted(files)]
+        else:
+            blocks = list(export_blocks(files, art_root, out, hashes))
         for theme in themes if owner == "common" else (owner,):
             for sea in seas:
                 packs[theme, sea].extend(blocks)

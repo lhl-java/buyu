@@ -121,6 +121,20 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
               ""travel_pass_book_free_claimed"":{""spring"":[2,6]},""unused"":true}", wire);
         Check(parsed.player_id == ulong.MaxValue && parsed.encyclopedia[3].caught_count == 5
               && parsed.travel_pass_book_free_claimed["spring"][1] == 6, "profile dictionaries and quoted IDs");
+        Check(JsonNode.DeepEquals(payload, JsonNode.Parse(BuyuWebJson.Encode(request))), "WebGL request exact numbers");
+        var profile = BuyuWebJson.Decode<PlayerProfileDto>(JsonSerializer.SerializeToUtf8Bytes(parsed, wire));
+        Check(profile.player_id == ulong.MaxValue && profile.encyclopedia[3].caught_count == 5
+              && profile.travel_pass_book_free_claimed["spring"][1] == 6, "WebGL nested profile maps");
+        var coded = BuyuWebJson.Decode<PveWorkshopTemplateDto>(
+            System.Text.Encoding.UTF8.GetBytes(@"{""CREATOR_ID"":""18446744073709551615"",""tide_pace_mult"":""1.25"",""other"":true}"));
+        Check(coded.creator_id == ulong.MaxValue && coded.tide_pace_mult == 1.25f
+              && coded.sea_zone == 2 && coded.enable_free_llm_advisor, "WebGL quoted numbers and absent defaults");
+        using (var evt = new TableEventJson(@"{""options"":[{""id"":""lucky""}],""count"":3,""empty"":null}"))
+        {
+            var options = BuyuWebJson.Decode<System.Collections.Generic.List<RoguePerkDto>>(evt["options"].Value);
+            Check(evt["count"]?.GetInt32() == 3 && options[0].id == "lucky" && evt["missing"] == null && evt["empty"] == null,
+                  "WebGL event fields and choices");
+        }
         var ctrl = FindAnyObjectByType<BuyuOnlineGameController>();
         while (!ctrl.IsVisualAuditReady) yield return null;
         Check(BuyuArtLoader.Available(Harbor) && !BuyuArtLoader.Available(Shallow)
@@ -192,6 +206,15 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         Check(BuyuArtLoader.Available("assets/ornaments/stage-marker.png"), "event progress marker");
         ctrl.VisualAuditCloseModals();
         yield return null;
+        bool HasPortrait(uint id) => BuyuArtLoader.Available(art.GetAsset(art.GetPortraitId(id)).file);
+        Check(HasPortrait(0) && !HasPortrait(1) && !HasPortrait(14), "only default portrait in harbor");
+        yield return liveGate.EnsurePortrait(art.GetAsset(art.GetPortraitId(14)).file);
+        Check(HasPortrait(14) && !HasPortrait(1) && !liveGate.HasFeature("friends") && Button("primary") == null,
+              "saved avatar mounts one block without a roster prompt");
+        yield return OpenFeature("friends", () => panels.OpenFriendsPanel());
+        for (uint id = 0; id < art.TotalPortraitCount; id++) Check(HasPortrait(id), "portrait " + id);
+        ctrl.VisualAuditCloseModals();
+        yield return null;
         yield return OpenFeature("profile", () => panels.OpenProfilePanel());
         ctrl.VisualAuditCloseModals();
         yield return null;
@@ -207,7 +230,9 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
               && !BuyuArtLoader.Available("assets/" + c.baseAssetId + ".png")), "room previews without bases");
         ctrl.VisualAuditCloseModals();
         yield return null;
-        yield return OpenFeature("signin", ctrl.VisualAuditOpenSignInModal);
+        ctrl.VisualAuditOpenSignInModal();
+        while (liveGate.Busy && Button("primary") == null) yield return null;
+        Check(liveGate.HasFeature("signin") && Button("primary") == null, "reuse welcome art from friends");
         Check(BuyuArtLoader.Available("assets/ui/ui-fidelity-v4/signin-fishing-hero.png"), "welcome art");
         ctrl.VisualAuditCloseModals();
         yield return null;

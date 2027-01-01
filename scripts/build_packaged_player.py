@@ -112,7 +112,9 @@ def record_webgl_dependencies(client, output):
     output.write_bytes((json.dumps(dict(modules=modules, assemblies=sizes, managed_bytes=total),
                                    indent=2) + "\n").encode())
     print(f"Unity linker: {len(modules)} native modules, {total:,} managed bytes before IL2CPP")
-    unexpected = {"UIElements", "Physics", "Physics2D", "PhysicsBackendPhysX", "UnityWebRequestTexture"} & set(modules)
+    unexpected = {"UIElements", "Physics", "Physics2D", "PhysicsBackendPhysX",
+                  "UnityWebRequest", "UnityWebRequestTexture"} & set(modules)
+    unexpected.update({"System.Text.RegularExpressions.dll"} & sizes.keys())
     if unexpected:
         print("Review WebGL dependencies:", sorted(unexpected))
 

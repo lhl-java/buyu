@@ -67,6 +67,10 @@ def verify(url, source=ROOT):
     animation_paths = set.union(*clips.values())
     harbor = {}
     classified = {p: classify(p, cfg, fish) for p in paths}
+    default_face = "assets/characters/portraits/fisher.png"
+    faces = {p for p in paths if p.startswith("assets/characters/portraits/") or
+             p.startswith("assets/characters/classics-") and p.endswith("-portrait.png")} - {default_face}
+    assert len(faces) == 14
     def read_pack(city):
         pack = json.loads(get(city["id"] + ".json", city["sha256"]))
         assert pack["id"] == city["id"] and sum(b["size"] for b in pack["blocks"]) == city["size"]
@@ -88,6 +92,8 @@ def verify(url, source=ROOT):
                     pos += size
                 assert pos == len(data)
                 downloaded[sha] = entries
+            if downloaded[sha] & faces or "portrait" in block:
+                assert downloaded[sha] == {block["portrait"]} and block["portrait"] in faces
             assert available.isdisjoint(downloaded[sha])
             available.update(downloaded[sha])
         return available
@@ -135,6 +141,9 @@ def verify(url, source=ROOT):
         assert available & slots == (slots if key == "bag" else set())
         assert available & controls == (controls if key == "settings" else set())
         assert (marker in available) == (key == "events")
+        assert available & faces == (faces if key in ("friends", "profile", "ranking") else set())
+        if key == "friends":
+            assert available == faces | {"assets/ui/ui-fidelity-v4/signin-fishing-hero.png"}
         if key == "rooms":
             assert available == {"assets/" + c["barrelAssetId"] + ".png" for c in db["cannons"]}
     seen = set()
@@ -155,6 +164,8 @@ def verify(url, source=ROOT):
             else:
                 assert set(widgets) <= available
         assert expected == available, (city["id"], expected ^ available)
+        assert (default_face in available) == (sea == 0)
+        assert available & faces == (set() if sea == 0 else faces)
         assert available.isdisjoint(BOOT_ART)
         assert available.isdisjoint(slots | controls | {marker})
         if sea == 0:

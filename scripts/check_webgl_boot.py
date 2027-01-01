@@ -315,10 +315,12 @@ def main():
                 synchronize("lobby")
                 panels = {
                     "codex": [("codex", 644, 950)],
-                    "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("ranking", 1590, 950),
+                    "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("friends", 1432, 950),
+                               ("ranking", 1590, 950),
                                ("bag", 803, 950), ("settings", 1856, 55)],
                 }
                 shared = set()
+                portraits, welcome = set(), set()
                 for key, x, y in panels.get(args.route, []):
                     # First cancel the prompt. Reopening must reuse the pinned manifest.
                     feature = f"pack_feature_{key}.json"
@@ -333,8 +335,16 @@ def main():
                     page.wait_for_timeout(800)
                     with urlopen(art + feature, timeout=10) as reply:
                         payload = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
-                    if not payload or set(payload) & set(blocks):
+                    overlap = set(payload) & set(blocks)
+                    reuse = {"friends": welcome, "ranking": portraits}.get(key, set())
+                    if not payload or overlap != reuse:
                         raise SystemExit(f"{key} payload missing or loaded before confirmation")
+                    if key == "signin":
+                        welcome = set(payload)
+                    if key == "friends":
+                        portraits = set(payload) - welcome
+                        if len(portraits) != 14:
+                            raise SystemExit("Missing selectable portraits")
                     if key in ("codex", "rooms"):
                         shared.update(payload)
                     blocks.update(payload)
@@ -379,6 +389,8 @@ def main():
                     sea_blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
                     if shared and not shared.intersection(sea_blocks):
                         raise SystemExit("Sea did not reuse previously mounted previews")
+                    if not portraits.issubset(sea_blocks):
+                        raise SystemExit("Sea did not reuse friend portraits")
                     blocks.update(sea_blocks)
                     expected.update(blocks)
                 before = frames
