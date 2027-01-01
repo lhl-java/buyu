@@ -397,6 +397,15 @@ def main():
                         click(1098, 716)
                         wait_until(lambda: expected.issubset(packages) and orientations)
                         check_orientation("portrait-mounted", True, ["portrait"])
+                        # Use the independent 1080x1920 settings controls for the reverse switch.
+                        box = page.locator("canvas").first.bounding_box()
+                        page.mouse.click(box["x"] + box["width"] * 835 / 1080,
+                                         box["y"] + box["height"] * 750 / 1920, delay=180)
+                        wait_until(lambda: len(orientations) >= 2)
+                        check_orientation("landscape-restored", False, ["portrait", "landscape"])
+                        click(1506, 366)
+                        wait_until(lambda: len(orientations) >= 3)
+                        check_orientation("portrait-cached", True, ["portrait", "landscape", "portrait"])
                         return
                     click(50, 520)
                     page.wait_for_timeout(800)
