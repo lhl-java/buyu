@@ -159,8 +159,10 @@ def fit_desktop_canvas(output, orientation):
         f.write(f"""
 {marker}
 .unity-desktop #unity-fullscreen-container:not(:fullscreen) {{
-  max-width: min(100vw, calc((100vh - 38px) * {w} / {h}));
-  max-height: min(calc(100vh - 38px), calc(100vw * {h} / {w}));
+  --buyu-width: {w};
+  --buyu-height: {h};
+  max-width: min(100vw, calc((100vh - 38px) * var(--buyu-width) / var(--buyu-height)));
+  max-height: min(calc(100vh - 38px), calc(100vw * var(--buyu-height) / var(--buyu-width)));
 }}
 """.encode())
 

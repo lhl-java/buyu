@@ -23,7 +23,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=(*SEA_X, "all"), default="all")
     mode.add_argument("--parallel", action="store_true", help="Keep one independent Chrome per sea live through firing")
-    mode.add_argument("--route", choices=("codex", "panels", "workshop", "blitz", "duel"))
+    mode.add_argument("--route", choices=("codex", "panels", "orientation", "workshop", "blitz", "duel"))
     mode.add_argument("--proxy", type=Path, help="Check the Nginx or Caddy template with a local executable and openssl")
     parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
     args = parser.parse_args()

@@ -21,7 +21,7 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:8081")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--timeout", type=int, default=180)
-    parser.add_argument("--route", choices=("direct", "codex", "panels", "workshop", "blitz", "duel"), default="direct")
+    parser.add_argument("--route", choices=("direct", "codex", "panels", "orientation", "workshop", "blitz", "duel"), default="direct")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
@@ -45,6 +45,7 @@ def main():
     block_bytes = 0
     frames = 0
     actions = []
+    orientations = []
     requests = []
     player_files = {}
     entry_bytes = 0
@@ -123,7 +124,15 @@ def main():
                 opening_balance = (profile.get("profile") or {}).get("coins")
             if logged_in and login_seconds is None:
                 login_seconds = round(time.monotonic() - started, 3)
-        if response.request.method != "POST" or args.route in ("direct", "codex", "panels"):
+        if (args.route == "orientation" and path.endswith("/api/player/tutorial")
+                and response.request.method == "POST"):
+            requested = (response.request.post_data_json or {}).get("orientation")
+            if requested:
+                body = response.json()
+                if body.get("code") != 0 or (body.get("profile") or {}).get("preferred_orientation") != requested:
+                    errors.append("server did not persist " + requested)
+                orientations.append(requested)
+        if response.request.method != "POST" or args.route in ("direct", "codex", "panels", "orientation"):
             return
         action = path.rsplit("/", 1)[-1]
         if action not in ("save", "preview-code", "join-code", "start", "settle"):
@@ -183,8 +192,13 @@ def main():
             raise SystemExit("--sea needs the landscape lobby")
     main_pack = "pack_" + theme + "_city_main.json"
     with urlopen(art + main_pack, timeout=10) as reply:
-        blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]
-                  if not b.get("portraitOnly")}
+        main_blocks = json.load(reply)["blocks"]
+        blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in main_blocks
+                  if config["orientation"] == "portrait" or not b.get("portraitOnly")}
+        portrait_blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in main_blocks
+                           if b.get("portraitOnly")}
+    if args.route == "orientation" and (config["orientation"] != "both" or not portrait_blocks):
+        raise SystemExit("--route orientation needs the dual-orientation player and deferred portrait UI")
     atlas = verify_web_atlas(art, theme)
     if set(blocks) & set(atlas):
         raise ValueError("atlas overlaps a PNG block")
@@ -316,6 +330,7 @@ def main():
                 synchronize("lobby")
                 panels = {
                     "codex": [("codex", 644, 950)],
+                    "orientation": [("settings", 1856, 55)],
                     "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("friends", 1432, 950),
                                ("ranking", 1590, 950),
                                ("bag", 803, 950), ("settings", 1856, 55)],
@@ -354,6 +369,35 @@ def main():
                     wait_until(lambda: expected.issubset(packages))
                     page.screenshot(path=str(logs / f"webgl-{key}.png"))
                     check_packages(f"{key} mounted")
+                    if args.route == "orientation":
+                        def check_orientation(stage, portrait, saved):
+                            box = page.locator("canvas").first.bounding_box()
+                            ratio = 9 / 16 if portrait else 16 / 9
+                            page.screenshot(path=str(logs / f"webgl-{stage}.png"))
+                            if (not box or abs(box["width"] - box["height"] * ratio) > 2
+                                    or min(box["x"], box["y"]) < -1
+                                    or box["x"] + box["width"] > 1281 or box["y"] + box["height"] > 721):
+                                raise SystemExit(f"{stage} wrong canvas: {box}")
+                            if orientations != saved:
+                                raise SystemExit(f"{stage} unexpected preference writes: {orientations}")
+                            check_packages(stage)
+
+                        # Cancel once. The landscape settings panel must remain usable.
+                        click(1506, 366)
+                        page.wait_for_timeout(1000)
+                        check_orientation("portrait-prompt", False, [])
+                        click(820, 716)
+                        page.wait_for_timeout(1000)
+                        check_orientation("portrait-cancelled", False, [])
+                        click(1506, 366)
+                        page.wait_for_timeout(1000)
+                        check_orientation("portrait-retry", False, [])
+                        blocks.update(portrait_blocks)
+                        expected.update(portrait_blocks)
+                        click(1098, 716)
+                        wait_until(lambda: expected.issubset(packages) and orientations)
+                        check_orientation("portrait-mounted", True, ["portrait"])
+                        return
                     click(50, 520)
                     page.wait_for_timeout(800)
                     click(x, y)
