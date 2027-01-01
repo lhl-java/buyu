@@ -172,6 +172,8 @@ def verify(url, source=ROOT):
         assert (default_face in available) == (sea == 0)
         assert available & faces == (set() if sea == 0 else faces)
         assert available.isdisjoint(BOOT_ART)
+        for deferred in ("assets/ornaments/aim-gold.png", "assets/ui/spring-festival-v1/celebration-banner.png"):
+            assert (deferred in available) == (sea != 0), (city["id"], deferred)
         assert available.isdisjoint(slots | controls | {marker})
         if sea == 0:
             assert "assets/ui/ui-fidelity-v3/table-pill-jade.png" in available, "missing cannon badge source"

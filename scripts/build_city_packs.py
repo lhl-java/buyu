@@ -87,6 +87,11 @@ def classify(path, config, fish):
     # The gold medal also appears on the tasks panel. Only the other two can wait.
     if path in ("assets/ornaments/medal-silver.png", "assets/ornaments/medal-bronze.png"):
         return ("common", (*fish, "ranking"))
+    # The tutorial arrow and lock marker, plus table celebrations, first appear
+    # after joining a sea. Share one copy across all four destinations.
+    if path in ("assets/ornaments/aim-gold.png",
+                "assets/ui/spring-festival-v1/celebration-banner.png"):
+        return ("common", tuple(fish))
     # Build the table only on first entry. Every sea shares the same battle blocks.
     if path.startswith(("assets/fx/", "assets/cannons/projectiles/", "assets/ui/multiplayer-v",
                         "assets/characters/dao-child/", "assets/ui/table-hud-v2/top-header-bar",
