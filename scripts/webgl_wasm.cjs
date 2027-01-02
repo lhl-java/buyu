@@ -2,7 +2,9 @@
 // group byte deltas in pointer tables so Brotli sees contiguous low-entropy runs.
 // Standard Wasm start code restores them before the browser exposes the instance.
 const zlib = require("node:zlib");
-const PAGE = 8192;
+// A 2 KiB window keeps adjacent tables with different record widths separate.
+// The instantiation scratch space is the same size as one window.
+const PAGE = 2048;
 
 function leb(n, signed = false) {
   const bytes = [];
@@ -49,7 +51,7 @@ function filter(image, first) {
   for (let pos = 0; pos + PAGE <= image.length; pos += PAGE) {
     const raw = image.subarray(pos, pos + PAGE);
     let best = cost(raw) - PAGE / 35, width = 0, encoded;
-    for (const stride of [4, 8, 12, 16, 24, 32]) {
+    for (const stride of [1, 2, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 80, 96, 128]) {
       const out = Buffer.alloc(PAGE);
       let k = 0;
       for (let col = 0; col < stride; col++) {

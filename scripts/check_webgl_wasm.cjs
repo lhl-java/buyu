@@ -22,7 +22,7 @@ function fixture({importMemory = false, passive = false, overlap = false, start 
   section(10, [1, 2, 0, 0x0b]);
   const page = Buffer.alloc(8192);
   for (let i = 0; i < page.length; i += 4) page.writeUInt32LE(i * 31, i);
-  const offset = overlap ? 1024 : scratch ? 60000 : 17000;
+  const offset = overlap ? 1024 : scratch ? 65000 : 17000;
   section(11, [2, 0, 0x41, ...integer(1024), 0x0b, ...integer(page.length), ...page,
     ...(passive ? [1] : [0, 0x41, ...integer(offset), 0x0b]), 3, 17, 42, 255]);
   return Buffer.from(bytes);
@@ -46,3 +46,17 @@ for (const option of ["importMemory", "passive", "overlap", "start", "scratch"])
     assert.equal(packWasm(input), null);
   });
 }
+
+test("restore differently spaced records and an unaligned final partial window", () => {
+  const input = fixture();
+  const page = input.indexOf(Buffer.from([0, 0, 0, 0, 124, 0, 0, 0]));
+  assert.ok(page > 0);
+  for (let i = 0; i < 8192; i++) {
+    const stride = [20, 12, 48, 128][i >>> 11];
+    input[page + i] = ((i % stride) * 113 + Math.floor(i / stride)) & 255;
+  }
+  const packed = packWasm(input);
+  assert.ok(packed && WebAssembly.validate(packed));
+  const init = bytes => Buffer.from(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.memory.buffer);
+  assert.deepEqual(init(packed), init(input));
+});
