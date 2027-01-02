@@ -70,12 +70,16 @@ def classify(path, config, fish):
                 "assets/ui/ui-fidelity-v3/row-clean-selected.png"):
         return ("dao_q", (0,))
     if category == "themes":
+        # Portraits appear on the shop cards, cannon rigs and settlement.
+        # Share the same block with every sea and all three themes.
+        if config.get("defer_pet_portraits") and path.startswith("assets/themes/shared/pet-"):
+            return ("common", (*fish, "shop"))
         if actor == 'shared':
             return ('common', (0,))
         if actor not in THEMES:
             raise ValueError(f"unregistered theme {actor}")
         # Only the in-table cannon rigs read these layers. All four seas share
-        # one immutable block per theme. Keep menu companion portraits in town.
+        # one immutable block per theme. Menu portraits have their own shared block.
         if config.get("defer_pet_layers") and path.startswith(f"assets/themes/{actor}/characters/rig-pet-"):
             return (actor, tuple(fish))
         if config["orientation"] == "landscape" and "/ui/portrait/" in path:
@@ -214,7 +218,7 @@ def inactive_art(source, db):
 
 
 def build(config, out, source=ROOT):
-    config = dict(config, defer_pet_layers=True)
+    config = dict(config, defer_pet_layers=True, defer_pet_portraits=True)
     default = config["default_theme"]
     if default not in THEMES or config["orientation"] not in ORIENTATIONS:
         raise ValueError("invalid default_theme or orientation")

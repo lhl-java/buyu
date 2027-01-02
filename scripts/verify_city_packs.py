@@ -136,10 +136,17 @@ def verify(url, source=ROOT):
                 for kind in ("toggle", "checkbox") for value in ("on", "off")}
     controls.add("assets/ui/additions/slider-thumb-pressed.png")
     marker = "assets/ornaments/stage-marker.png"
+    pets = {f"assets/themes/shared/pet-{key}.png"
+            for key in ("xuangui", "jade-qilin", "crystal-kun", "fortune-koi")}
+    pet_block = None
     for item in features:
         key = item["feature"]
         assert item["id"] == "pack_feature_" + key
         available = read_pack(item)
+        if boot.get("defer_pet_portraits"):
+            assert available & pets == (pets if key == "shop" else set())
+            if key == "shop":
+                pet_block, = [sha for sha, entries in downloaded.items() if pets <= entries]
         assert available == {p for p, k in classified.items() if k and key in k[1]}
         assert available & animation_paths == (thumbnails if key == "codex" else set())
         assert available & medals == (medals if key == "ranking" else set())
@@ -172,6 +179,11 @@ def verify(url, source=ROOT):
         assert (default_face in available) == (sea == 0)
         assert available & faces == (set() if sea == 0 else faces)
         assert available.isdisjoint(BOOT_ART)
+        if boot.get("defer_pet_portraits"):
+            assert pet_block and (available & pets) == (pets if sea else set())
+            if sea:
+                manifest = json.loads(get(city["id"] + ".json", city["sha256"]))
+                assert pet_block in {part["sha256"] for part in manifest["blocks"]}
         layers = {p for p in paths if p.startswith(f"assets/themes/{theme}/characters/rig-pet-")}
         if boot.get("defer_pet_layers"):
             assert available & layers == (layers if sea else set()), (city["id"], "companion layers")
