@@ -156,3 +156,41 @@ test("mixed metadata predictors require an exact per-column map", () => {
   assert.equal(table[9], 1);
   assert.equal(table[8 * 255], 0);
 });
+
+test("restore v113 name ordinals, repeats, backward offsets and signatures with the shipped loader", () => {
+  const data = fixture(), file = metadata(data);
+  file.fill(0, 8);
+  file.writeUInt32LE(548, 8);
+  const count = 1500, names = 548, methods = 8192;
+  function table(i, offset, bytes, rows) {
+    file.writeUInt32LE(offset, i);
+    file.writeUInt32LE(bytes, i + 4);
+    file.writeUInt32LE(rows, i + 8);
+  }
+  table(32, names, 5000, 1000);
+  for (let k = 0; k < 1000; k++) file.write(String(1000 + k) + "\0", names + k * 5);
+  table(80, methods, count * 20, count);
+  for (let k = 0; k < count; k++) {
+    file.writeUInt32LE(((37 * k) % 1000) * 5, methods + k * 20);
+    file.writeUInt32LE((k % 700) * 17, methods + k * 20 + 16);
+  }
+  const {out, loader} = packData(data, hook, compress);
+  assert.match(loader, /"refs":\[\[80,0\],\[80,16\]\]/);
+  const h = metadata(zlib.brotliDecompressSync(out));
+  vm.runInNewContext(loader, {f: name, h, m: {FS_createDataFile() {}}});
+  assert.deepEqual(h, file);
+  // A new layout with a non-name sentinel must keep that column verbatim.
+  file.writeUInt32LE(0xffffffff, methods);
+  const fallback = packData(data, hook, compress);
+  assert.match(fallback.loader, /"refs":\[\[80,16\]\]/);
+  const bytes = metadata(zlib.brotliDecompressSync(fallback.out));
+  vm.runInNewContext(fallback.loader, {f: name, h: bytes, m: {FS_createDataFile() {}}});
+  assert.deepEqual(bytes, file);
+});
+
+test("reference reconstruction refuses a dictionary slot before its first use", () => {
+  const file = metadata(fixture());
+  file.writeUInt32LE(0x31555942, 0);
+  file.writeUInt32LE(1, 548);
+  assert.throws(() => restoreMetadata(file, {refs: [[8, 0]]}), /Invalid reference code/);
+});
