@@ -210,7 +210,7 @@ function packData(raw, loader, compress, filterEngine = false) {
   let restore = 'if(f==="Il2CppData/Metadata/global-metadata.dat")(' + restoreMetadata.toString() +
     ')(h,' + JSON.stringify(columns) + ');';
   if (plan) restore += 'if(f==="data.unity3d")(' + restoreEngine.toString() +
-    ')(h,' + plan[0] + ');';
+    ')(h,' + JSON.stringify(plan).slice(1, -1) + ');';
   return {out, loader: loader.replace(hook, () => restore + hook)};
 }
 

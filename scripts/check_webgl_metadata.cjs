@@ -194,3 +194,42 @@ test("reference reconstruction refuses a dictionary slot before its first use", 
   file.writeUInt32LE(1, 548);
   assert.throws(() => restoreMetadata(file, {refs: [[8, 0]]}), /Invalid reference code/);
 });
+
+test("separate and restore simple glyph runs without changing the fallback font or padding", () => {
+  const {encodeEngine, restoreEngine} = require("./webgl_engine.cjs");
+  const archive = Buffer.alloc(700000);
+  archive.write("UnityFS\0");
+  archive.writeUInt32BE(9, 8);
+  archive.write("Default-Skybox-Cubemap", 128);
+  archive.writeUInt32LE(128, 156);
+  archive.writeUInt32LE(128, 160);
+  archive.writeUInt32LE(524280, 240);
+  archive.write("LXGWWenKaiLite-Medium", 540000 - 92);
+  archive.writeUInt32LE(10000, 540000 - 4);
+  const font = archive.subarray(540000);
+  font.writeUInt32BE(65536);
+  font.writeUInt16BE(3, 4);
+  const tables = [["head", 64, 54], ["loca", 128, 1028], ["glyf", 1200, 5120]];
+  tables.forEach(([tag, start, size], i) => {
+    font.write(tag, 12 + 16*i);
+    font.writeUInt32BE(start, 20 + 16*i);
+    font.writeUInt32BE(size, 24 + 16*i);
+  });
+  font.writeUInt16BE(1, 114);
+  for (let i = 0; i < 256; i++) {
+    const p = 1200 + 20*i;
+    font.writeUInt32BE(20*(i+1), 132 + 4*i);
+    font.writeUInt16BE(1, p);
+    font.writeUInt16BE(1, p+10);
+    font.set([0x0f, 1, i, 5, 9, i], p+14);
+  }
+  const filtered = Buffer.from(archive);
+  const plan = encodeEngine(filtered);
+  assert.equal(plan.length, 2);
+  assert.notDeepEqual(filtered.subarray(541200), archive.subarray(541200));
+  restoreEngine(filtered, ...plan);
+  assert.deepEqual(filtered, archive);
+  assert.throws(() => restoreEngine(filtered, plan[0], [541200, 580000, 0, 0, 0]), /outline/);
+  font.writeInt16BE(-1, 1200);
+  assert.equal(encodeEngine(archive).length, 1);
+});
