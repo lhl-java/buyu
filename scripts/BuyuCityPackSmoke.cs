@@ -303,6 +303,30 @@ public sealed class BuyuCityPackSmoke : MonoBehaviour
         Check(entered && Button("primary") == null, "disk cache on reopen");
         if (CityPackageGate.Settings.allow_runtime_theme_switch)
         {
+            Check(manager.DefaultPriorityTheme == theme, "default priority theme matches config");
+            ctrl.VisualAuditOpenThemePackageSelectorModal();
+            yield return null;
+            Check(Array.Exists(FindObjectsByType<Text>(), t => t.text != null && t.text.Contains("【出包默认优先包】")),
+                "theme selector displays configured default priority badge");
+            var pullBtn = GameObject.Find("Btn_primary_拉取并切换")?.GetComponent<BuyuRegisteredControl>();
+            Check(pullBtn != null, "uncached remote theme offers pull-and-switch action");
+            pullBtn.OnSubmit(new BaseEventData(EventSystem.current));
+            while (Button("primary") == null && liveGate.Busy) yield return null;
+            if (liveGate.Busy) Button("primary").OnSubmit(new BaseEventData(EventSystem.current));
+            while (liveGate.Busy) yield return null;
+            yield return null;
+            Check(manager.ActiveTheme != theme && liveGate.IsThemeReadyLocally(manager.ActiveTheme, CityPackageGate.Harbor),
+                "pulled remote theme package and switched");
+            var instantBackBtn = GameObject.Find("Btn_primary_立即切换")?.GetComponent<BuyuRegisteredControl>();
+            Check(instantBackBtn != null, "cached default priority theme offers zero-wait instant switch");
+            instantBackBtn.OnSubmit(new BaseEventData(EventSystem.current));
+            while (liveGate.Busy) yield return null;
+            yield return null;
+            Check(manager.ActiveTheme == theme, "instant switch back to cached priority theme");
+            PlayerPrefs.DeleteKey("buyu_selected_theme_" + manager.DefaultPriorityThemeKey);
+            ctrl.VisualAuditCloseModals();
+            yield return null;
+
             ThemeId next = theme == ThemeId.Native ? ThemeId.CocCartoon : ThemeId.Native;
             StartCoroutine(gate.Ensure(next, 2, () => manager.SetTheme(next)));
             while (Button("primary") == null && gate.Busy) yield return null;

@@ -119,7 +119,7 @@ def verify(url, source=ROOT):
         assert "fallbacks" not in index
     icons = {p for p in paths if p.startswith(("assets/icons/", "assets/skills/"))}
     if cfg.get("packed_icons"):
-        assert boot["default_theme"] == "dao_q" and index["icon_sources"]["id"] == "pack_icon_sources"
+        assert boot["default_theme"] in THEMES and index["icon_sources"]["id"] == "pack_icon_sources"
         assert read_pack(index["icon_sources"]) == icons
     else:
         assert "icon_sources" not in index

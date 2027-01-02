@@ -62,6 +62,13 @@ def classify(path, config, fish):
     # archive, but no consumer needs to download those PNGs a second time.
     if config.get("packed_icons") and category in ("icons", "skills"):
         return ("common", ("icon_sources",))
+    # Oversized dao_q-only landscape shells are 100% replaced in coc_cartoon and native,
+    # so non-dao_q priority builds only pull them on demand when switching to dao_q.
+    if path in ("assets/ui/ui-fidelity-v3/modal-window-shell-v3-1680x944.png",
+                "assets/ui/ui-fidelity-v3/lobby-bottom-dock.png",
+                "assets/ui/ui-fidelity-v3/row-clean-ivory.png",
+                "assets/ui/ui-fidelity-v3/row-clean-selected.png"):
+        return ("dao_q", (0,))
     if category == "themes":
         if actor == 'shared':
             return ('common', (0,))
@@ -93,9 +100,10 @@ def classify(path, config, fish):
         return ("common", (*fish, "ranking"))
     # The tutorial arrow and lock marker, plus table celebrations, first appear
     # after joining a sea. Share one copy across all four destinations.
-    if path in ("assets/ornaments/aim-gold.png",
-                "assets/ui/spring-festival-v1/celebration-banner.png"):
+    if path == "assets/ornaments/aim-gold.png":
         return ("common", tuple(fish))
+    if path == "assets/ui/spring-festival-v1/celebration-banner.png":
+        return ("common", (*fish, "shop"))
     # Build the table only on first entry. Every sea shares the same battle blocks.
     if path.startswith(("assets/fx/", "assets/cannons/projectiles/", "assets/ui/multiplayer-v",
                         "assets/characters/dao-child/", "assets/ui/table-hud-v2/top-header-bar",
@@ -169,8 +177,8 @@ def export_blocks(paths, art_root, out, hashes):
 
 
 def packed_widgets(db, config):
-    # Only the default dao_q atlas is resident. Other themes need the source
-    # PNGs at switch time. The Editor checks each selected sprite before export.
+    # Keep the default-priority theme's icon & common widget SpriteAtlas V2 resident.
+    # Non-default themes pull widget source PNGs on demand at switch time.
     if not config.get("packed_icons"):
         return {}
     prefixes = ("ui/buttons/", "ui/ui-fidelity-v3/", "ui/monetization-v1/", "ui/tournament-v1/")
@@ -215,8 +223,6 @@ def build(config, out, source=ROOT):
     url = urlsplit(config["cdn_base_url"])
     if config["cdn_base_url"] and (url.scheme != "https" or not url.hostname or url.username or url.query or url.fragment):
         raise ValueError("cdn_base_url must be empty or an HTTPS base URL")
-    if config.get("packed_icons") and default != "dao_q":
-        raise ValueError("only dao_q supplies a complete common icon atlas")
     fish = zones(config)
     db = json.loads((source / "buyu-client/Assets/Resources/Buyu/art-database.json").read_text("utf-8-sig"))
     rows = db["assets"] + [f for c in db["clips"] for f in c["frames"]]
@@ -244,7 +250,7 @@ def build(config, out, source=ROOT):
     for path in paths:
         key = ("common", ("fallbacks",)) if path in backups else classify(path, config, fish)
         if path in widgets:
-            if key != ("common", (0,)):
+            if key not in (("common", (0,)), ("dao_q", (0,))):
                 raise ValueError("Only harbor widgets can use the common atlas: " + path)
             key = ("common", ("widget_sources",))
         if key and key[0] in ("common", *themes):

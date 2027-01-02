@@ -36,6 +36,13 @@ if (-not $UnityExe) {
     }
 }
 if (-not $UnityExe) { throw "Unity with $Target support missing. Set UNITY_EDITOR_PATH." }
+$cfgPath = Join-Path $root 'config/theme_build_config.json'
+$cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
+$effectiveTheme = if ($DefaultTheme -and $DefaultTheme -ne 'all') { $DefaultTheme } else { $cfg.default_theme }
+$effectiveOrient = if ($Orientation) { $Orientation } else { $cfg.orientation }
+$allowSwitch = if ($Locked) { $false } else { [bool]$cfg.allow_runtime_theme_switch }
+Write-Host "[ThemeBuild] Priority default_theme=$effectiveTheme | orientation=$effectiveOrient | allow_runtime_theme_switch=$allowSwitch (config: config/theme_build_config.json)"
+
 $arguments = @('-B', (Join-Path $PSScriptRoot 'build_packaged_player.py'), '--unity', $UnityExe, '--target', $Target)
 if ($DefaultTheme -and $DefaultTheme -ne 'all') { $arguments += @('--default-theme', $DefaultTheme) }
 if ($Orientation) { $arguments += @('--orientation', $Orientation) }
