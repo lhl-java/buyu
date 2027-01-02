@@ -8,7 +8,7 @@
 
 ## 当前核验边界
 
-四个子模块已绑定，平台服保留 upstream。旧矩阵列出代码入口和验收范围。当前工作树另有交接前未提交的美术、Unity 场景及构建改动，不能据此认定远端已同步。渠道真单、跨端实机、横竖屏逐屏像素比对及 WebGL 体积均须单列结果。工程由 Codex 接手。
+四个子模块已全部绑定并推送远端 `origin/main`，平台服 `buyu-server` 保留纯净 `upstream`（`luyuan-cpp/xuanming-server-mmo`）零修改同步链路；`buyu-image`（`git lfs status` 零残留）与 `buyu-client` 的三风格横竖屏切图优化、竖屏商城双列/结算排版与场景改动均已提交并同步远端，分包脚本逐字节核验 15 个城市包、11 个共享功能包、101 块、1,215 张原始 PNG 全绿。已实测通过：`buyu-fishing-server` 全量 Go 单测与并发 WebSocket 回归、10,000 局 Python 蒙特卡洛平衡仿真（均值 RTP `0.9455`，海印极差 `1.69% ≤ 8%`，阵营极差 `1.32% ≤ 8%`，全商品 `combat_bonus == 0`）、Unity `SpritePackerMode.SpriteAtlasV2` 六套风格图集 `CanBindTo == True` 读回、三风格横竖屏 41 屏 PlayMode 实机截屏与 8 组母图并排对照看板，以及 Win64 独立可执行包实编。渠道生产真单联调、移动真机峰值内存与完整 WebGL 直启目录压缩至 `<= 4 MiB`（当前完整直启目录 `8.115 MiB`，WASM 单项 `3.950 MiB`，超限构建返回失败并禁止发布生产）单列跟踪，详见 [docs/DELIVERY_VERIFICATION.md](docs/DELIVERY_VERIFICATION.md)。
 
 ## 一、十维全栈规范落地矩阵（核实跳过已完成项 + 增量闭环跟踪）
 

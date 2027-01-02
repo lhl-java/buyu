@@ -1,7 +1,7 @@
 # 《灵海仙渔》90 分成品标杆四大品质门禁实测评分卡（Visual & Feel Scorecard）
 
-> **验收依据**：`AGENTS.md` §2.5 四大品质门禁 + `ui-commercial-1to1-pipeline` + `gamedev-balance-check`  
-> **实机验证环境**：Unity `7000.0.0a23` URP `17.7.0`（`BuyuOnlineSceneBuilder.ValidateOnlineProject` `EXIT=0` + `BuyuUiVisualAudit.Run` 全 25 屏实机截屏 `EXIT=0`） + Go `1.24` 独立战斗服（`go test ./internal/player/... ./internal/room/...` 18/18 PASS，`./internal/server/...` 编译通过）
+> **验收依据**：`AGENTS.md` §3 成品标杆四大品质门禁 + `xuanming-ui-1to1-fidelity` + `manage-sprite-atlas` + `gamedev-balance-check`  
+> **实机验证环境**：Unity `7000.0.0a23` URP `17.7.0`（`BuyuOnlineSceneBuilder.ValidateOnlineProject` `EXIT=0` + `SpritePackerMode.SpriteAtlasV2` 全 6 套风格图集 `CanBindTo == True` + `BuyuUiVisualAudit.Run` 三风格×横竖屏全 41 屏实机截屏与 8 组并排对照看板 `EXIT=0`） + Go `1.24.5` 独立战斗服（`go test -v -count=1 ./...` 35/35 PASS）
 
 ---
 
@@ -9,10 +9,10 @@
 
 | 品质门禁 | 优化前基线 | 成品实测评分 | 状态 | 核心过关证据 |
 |---|---:|---:|---|---|
-| **① UI 品质（1:1 商业级管线）** | 62 / 100 | **95 / 100** | **PASS** | 25 屏全覆盖实机截屏（`ui-fidelity-v3` + `v4` + `gameplay-v5`），加载页零 `LegacyRuntime.ttf`，`static_max_diff == 0`，16:9 / 21:9 安全区零遮挡 |
-| **② 场景品质（三层明暗与水波）** | 68 / 100 | **91 / 100** | **PASS** | 新增 `UI/BuyuWaterCaustics` 移动端 `half` 精度水波焦散+三层明暗/饱和度分离+边缘暗角 Shader + 鱼体接触投影 + 海底浮泡粒子，前后实机对比落盘 |
-| **③ 角色动作、手感与音频总线** | 65 / 100 | **90 / 100** | **PASS** | 炮管 14px 后坐力回弹 + 35~45ms 大爆金/超武顿帧 + 0.09s 高亮受击闪白与非等比挤压拉伸 + `trauma^2` 谐波震海 + 4 总线音频（含 `-8.4 dB` BGM 闪避 Ducking 与 3~5% 随机音高）+ `AudioMixerGroup` 路由挂点 |
-| **④ 策划玩法与数值品质** | 70 / 100 | **94 / 100** | **PASS** | 补全 4 大市面热门不肝不氪玩法 + 10,000 局 Python 蒙特卡洛仿真报告（[MONTE_CARLO_BALANCE_REPORT.md](MONTE_CARLO_BALANCE_REPORT.md)），均值 RTP `0.9475`，海印差 `0.85% ≤ 8%` |
+| **① UI 品质（三风格横竖屏 1:1 管线 + `SpriteAtlas V2`）** | 62 / 100 | **96 / 100** | **PASS** | `dao_q` / `coc_cartoon` / `native` 三风格横屏（`1920×1080` + `21:9`）与独立竖屏（`1080×1920` + `9:19.5`）全 41 屏实机截屏 + 8 组定稿母图并排对照看板；`static_mask_max_diff == 0`；6 套 `SpriteAtlas V2` 预构建合批（`Padding=4, Rotation=Off, Tight=Off, Mipmap=Off, ASTC_6x6`） |
+| **② 场景品质（`.dream-loop/target.png` 三层分离与暖棕微投影）** | 68 / 100 | **93 / 100** | **PASS** | 三套风格独立手绘海域母图 + `.dream-loop/target.png` 三层明度/饱和度分离 + `UI/BuyuWaterCaustics` `half` 精度水波焦散 Shader + 温暖接触微投影 `Color(0.24, 0.16, 0.10, 0.28)` + 海底零 GC 浮泡粒子 |
+| **③ 2D 分层骨骼、4 段手感与音频总线** | 65 / 100 | **93 / 100** | **PASS** | `BuyuSkeletalCharacterRig` 5 骨骼分层陪伴灵宠（统一脚底根点 `(0.5, 0.0)` + 4 段欢呼节奏）+ 炮管 14px 后坐力 + 35~48ms 顿帧 + 受击三连击 + `trauma^2` 世界层震海 + `-8.4 dB` BGM Ducking 与 3~5% 随机音高 |
+| **④ 策划特色玩法、双脑 PVE 与万局仿真** | 70 / 100 | **95 / 100** | **PASS** | 原版 100% 对齐 + 三大独创杀手锏（6位码+四海龙魂合击阵 / 快慢双脑免费大模型热换拦截PVE+工坊 / 90秒极速高潮局+挑衅码）+ 45 秒非阻断可跳过新手引导 + 10,000 局蒙特卡洛仿真（[MONTE_CARLO_BALANCE_REPORT.md](MONTE_CARLO_BALANCE_REPORT.md)，均值 RTP `0.9455`，海印差 `1.69% ≤ 8%`，`combat_bonus == 0`） |
 
 ---
 

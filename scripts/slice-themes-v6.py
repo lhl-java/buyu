@@ -310,6 +310,32 @@ def process_landscape_theme(theme_key: str, hud_master: Path, modal_master: Path
     ]
     for name, roi, target_sz, ns in fixed_rois:
         sl_im, _ = crop_largest_in_roi(hud_im, roi)
+        if name == "sea-card-frame":
+            # Ensure center arch/rectangle portal is alpha==0 transparent so live sea paintings shine through!
+            sw, sh = sl_im.size
+            px = sl_im.load()
+            cx, cy = sw // 2, sh // 2
+            if px[cx, cy][3] > 20:
+                bg = px[cx, cy][:3]
+                q = collections.deque([(cx, cy)])
+                seen = {(cx, cy)}
+                interior = set()
+                while q:
+                    x, y = q.popleft()
+                    interior.add((x, y))
+                    for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                        if int(sw * 0.08) <= nx < int(sw * 0.92) and int(sh * 0.14) <= ny < int(sh * 0.90) and (nx, ny) not in seen:
+                            r, g, b, a = px[nx, ny]
+                            if a > 120 and (abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2])) <= 58:
+                                seen.add((nx, ny))
+                                q.append((nx, ny))
+                # Erode 3px inward so inner wood/gold bevel border stays 100% crisp
+                safe = {
+                    (x, y) for (x, y) in interior
+                    if all((x + dx, y + dy) in interior for dx in (-2, 0, 2) for dy in (-2, 0, 2))
+                }
+                for (x, y) in safe:
+                    px[x, y] = (0, 0, 0, 0)
         rel, cw, ch, sha = write_slice_with_receipt(sl_im, out_ui / f"{name}.png", hud_master, f"Homologous {theme_key} {name}", target_size=target_sz)
         register_asset(catalog_assets, f"themes/{theme_key}/ui/landscape/{name}", f"{theme_key} {name}", "ui", rel, cw, ch, sha, nine_slice=ns)
 
