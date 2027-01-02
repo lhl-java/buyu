@@ -394,6 +394,22 @@ def main():
                         page.wait_for_timeout(250)
                     page.wait_for_timeout(1200)
 
+                if holding or (args.on_demand and (barrier or args.retry_code)):
+                    # Focus handlers are indirect calls from Emscripten. Exercise
+                    # these before the first feature, including loss of an active
+                    # pointer. The lobby check must still see no deferred requests.
+                    page.mouse.move(canvas["x"] + 40, canvas["y"] + 80)
+                    page.mouse.down()
+                    page.wait_for_timeout(240)
+                    page.evaluate("window.dispatchEvent(new Event('blur'))")
+                    page.wait_for_timeout(450)
+                    page.mouse.up()
+                    page.evaluate("window.dispatchEvent(new Event('focus'))")
+                    page.wait_for_timeout(450)
+                    page.keyboard.press("ArrowRight")
+                    page.wait_for_timeout(350)
+                    if errors or runtime_requests():
+                        raise SystemExit("Unity focus recovery failed before the first feature")
                 click(930, 745)
                 page.wait_for_timeout(2400)
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
