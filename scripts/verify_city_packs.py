@@ -172,6 +172,9 @@ def verify(url, source=ROOT):
         assert (default_face in available) == (sea == 0)
         assert available & faces == (set() if sea == 0 else faces)
         assert available.isdisjoint(BOOT_ART)
+        layers = {p for p in paths if p.startswith(f"assets/themes/{theme}/characters/rig-pet-")}
+        if boot.get("defer_pet_layers"):
+            assert available & layers == (layers if sea else set()), (city["id"], "companion layers")
         for deferred in ("assets/ornaments/aim-gold.png", "assets/ui/spring-festival-v1/celebration-banner.png"):
             assert (deferred in available) == (sea != 0), (city["id"], deferred)
         assert available.isdisjoint(slots | controls | {marker})

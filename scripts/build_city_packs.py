@@ -67,6 +67,10 @@ def classify(path, config, fish):
             return ('common', (0,))
         if actor not in THEMES:
             raise ValueError(f"unregistered theme {actor}")
+        # Only the in-table cannon rigs read these layers. All four seas share
+        # one immutable block per theme. Keep menu companion portraits in town.
+        if config.get("defer_pet_layers") and path.startswith(f"assets/themes/{actor}/characters/rig-pet-"):
+            return (actor, tuple(fish))
         if config["orientation"] == "landscape" and "/ui/portrait/" in path:
             return None
         # Small landscape buttons are the shared icon source. Exclude large landscape shells.
@@ -202,6 +206,7 @@ def inactive_art(source, db):
 
 
 def build(config, out, source=ROOT):
+    config = dict(config, defer_pet_layers=True)
     default = config["default_theme"]
     if default not in THEMES or config["orientation"] not in ORIENTATIONS:
         raise ValueError("invalid default_theme or orientation")
