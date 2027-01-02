@@ -26,7 +26,11 @@ def main():
     mode.add_argument("--route", choices=("codex", "panels", "orientation", "workshop", "blitz", "duel"))
     mode.add_argument("--proxy", type=Path, help="Check the Nginx or Caddy template with a local executable and openssl")
     parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
+    parser.add_argument("--split-probe", type=Path, nargs=2, metavar=("WASM_SPLIT", "UNITY_WASM"),
+                        help="Experiment in a disposable copy using Unity's wasm-split and its original .wasm[.br]")
     args = parser.parse_args()
+    if args.split_probe and (args.sea == "all" or args.parallel or args.route or args.proxy):
+        parser.error("--split-probe needs a single direct --sea")
     player = ROOT / "dist" / ("webgl-" + args.theme)
     cdn = ROOT / "dist" / ("cdn-" + args.theme) / "BuyuArt"
     if not (player / "index.html").is_file() or not (cdn / "package-bootstrap.json").is_file():
@@ -34,6 +38,13 @@ def main():
     boot = json.loads((cdn / "package-bootstrap.json").read_text("utf-8"))
     if boot["cdn_base_url"] or boot["default_theme"] != args.theme or boot["orientation"] == "portrait":
         raise SystemExit("Use a local CDN build with the matching theme and a landscape lobby")
+    if args.split_probe:
+        from probe_webgl_wasm import experiment
+        return experiment(args, player, cdn, run)
+    run(args, player, cdn)
+
+
+def run(args, player, cdn, probe=None):
     spec = importlib.util.spec_from_file_location("preview", ROOT / "scripts/serve-webgl-local.py")
     preview = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(preview)
@@ -89,7 +100,8 @@ def main():
                     def journey(sea):
                         subprocess.run([sys.executable, "-B", "scripts/check_webgl_boot.py",
                                         "--sea", sea, "--base", base, "--server", "http://" + endpoints["http"],
-                                        "--timeout", "100", "--route", env["BUYU_TEST_ROUTE"]],
+                                        "--timeout", "100", "--route", env["BUYU_TEST_ROUTE"],
+                                        *(["--probe-dir", str(probe)] if probe else [])],
                                        env=env, cwd=ROOT, check=True, timeout=420)
 
                     if args.proxy:

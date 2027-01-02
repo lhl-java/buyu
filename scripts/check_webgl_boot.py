@@ -25,8 +25,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
+    parser.add_argument("--probe-dir", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     logs = Path(__file__).resolve().parents[1] / "logs"
+    if args.probe_dir:
+        logs /= "wasm-split" if (args.probe_dir / "secondary.wasm").exists() else "wasm-profile"
     barrier = os.environ.get("BUYU_TEST_BARRIER")
     if barrier:
         if not args.sea or args.route != "direct":
@@ -261,6 +264,9 @@ def main():
 
             synchronize("start")
             started = time.monotonic()
+            if args.probe_dir:
+                from probe_webgl_wasm import install
+                checkpoint = install(page, args.probe_dir)
             page.goto(base + "/?mute=1&server=" + quote(args.server, safe=""), timeout=90000)
             practice = page.locator("#practice")
             has_practice = practice.count() > 0
@@ -310,6 +316,8 @@ def main():
                         errors.append(f"{selector} outside {width}x{height}: {box}")
             page.screenshot(path=str(logs / "webgl-start.png"))
             check_packages("boot")
+            if args.probe_dir:
+                checkpoint("boot")
             if args.sea:
                 canvas = page.locator("canvas").first.bounding_box()
 
@@ -328,6 +336,8 @@ def main():
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
                 check_packages("lobby")
                 synchronize("lobby")
+                if args.probe_dir:
+                    checkpoint("lobby")
                 panels = {
                     "codex": [("codex", 644, 950)],
                     "orientation": [("settings", 1856, 55)],
@@ -464,6 +474,8 @@ def main():
                 if not shots_confirmed:
                     raise SystemExit(f"No local firing broadcast after {shots_sent} requests")
                 check_packages("local shot")
+                if args.probe_dir:
+                    checkpoint("shot")
                 if barrier:
                     synchronize("table")
                     before = frames
