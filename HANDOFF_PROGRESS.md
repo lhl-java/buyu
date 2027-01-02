@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu）全栈研发进度、十维规范与换电脑无缝接续总表
 
-> **本轮验收**　完整 Unity WebGL 分模块直启目录 5.711 MiB，主 WASM 1.546 MiB。首次使用功能另取 2.628 MiB 代码。仍超 4 MiB，禁止发布。横屏仙港美术传输 17.136 MiB，解码后 17.339 MiB，11 个功能按需下载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　完整 Unity WebGL 直启目录 5.586 MiB（主 WASM 1.587 MiB，数据包 3.881 MiB），超出 4 MiB 上限 1,663,145 字节，禁止发布。首次使用功能另取 2.592 MiB 代码。横屏仙港美术传输 16.960 MiB，解码后 17.163 MiB，11 个功能按需下载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > 本文件（`HANDOFF_PROGRESS.md`）与 [AGENTS.md](AGENTS.md)、[README.md](README.md) 随仓实时同步维护。全仓代码、配置、脚本、Submodule URL（`../<repo>.git`）与图片 `.generation.json` 回执**一律采用仓库相对路径**，零本机盘符、零明文 API Key。换任意新电脑执行 `git clone --recurse-submodules https://github.com/lhl-java/buyu.git` + `.\scripts\init-workspace.ps1` + `codex login` 后，按下文核验构建模块、依赖和技能清单。
 
@@ -8,7 +8,7 @@
 
 ## 当前核验边界
 
-四个子模块已全部绑定并推送远端 `origin/main`，平台服 `buyu-server` 保留纯净 `upstream`（`luyuan-cpp/xuanming-server-mmo`）零修改同步链路；`buyu-image`（`git lfs status` 零残留）与 `buyu-client` 的三风格横竖屏切图优化、竖屏商城双列/结算排版与场景改动均已提交并同步远端，分包脚本逐字节核验 15 个城市包、11 个共享功能包、101 块、1,215 张原始 PNG 全绿。已实测通过：`buyu-fishing-server` 全量 Go 单测与并发 WebSocket 回归、10,000 局 Python 蒙特卡洛平衡仿真（均值 RTP `0.9455`，海印极差 `1.69% ≤ 8%`，阵营极差 `1.32% ≤ 8%`，全商品 `combat_bonus == 0`）、Unity `SpritePackerMode.SpriteAtlasV2` 六套风格图集 `CanBindTo == True` 读回、三风格横竖屏 41 屏 PlayMode 实机截屏与 8 组母图并排对照看板，以及 Win64 独立可执行包实编。渠道生产真单联调、移动真机峰值内存与完整 WebGL 直启目录压缩至 `<= 4 MiB`（分模块完整直启目录 `5.711 MiB`，主 WASM `1.546 MiB`，首次使用功能另取 `2.628 MiB`，超限构建返回失败并禁止发布生产）单列跟踪，详见 [docs/DELIVERY_VERIFICATION.md](docs/DELIVERY_VERIFICATION.md)。
+四个子模块已全部绑定并推送远端 `origin/main`，平台服 `buyu-server` 保留纯净 `upstream`（`luyuan-cpp/xuanming-server-mmo`）零修改同步链路；`buyu-image`（`git lfs status` 零残留）与 `buyu-client` 的三风格横竖屏切图优化、竖屏商城双列/结算排版与场景改动均已提交并同步远端，分包脚本逐字节核验 15 个城市包、11 个共享功能包、105 块、1,215 张原始 PNG 全绿。已实测通过：`buyu-fishing-server` 全量 Go 单测与并发 WebSocket 回归、10,000 局 Python 蒙特卡洛平衡仿真（均值 RTP `0.9455`，海印极差 `1.69% ≤ 8%`，阵营极差 `1.32% ≤ 8%`，全商品 `combat_bonus == 0`）、Unity `SpritePackerMode.SpriteAtlasV2` 六套风格图集 `CanBindTo == True` 读回、三风格横竖屏 41 屏 PlayMode 实机截屏与 8 组母图并排对照看板，以及 Win64 独立可执行包实编。渠道生产真单联调、移动真机峰值内存与完整 WebGL 直启目录压缩至 `<= 4 MiB`（分模块完整直启目录 `5.586 MiB`，主 WASM `1.587 MiB`，数据包 `3.881 MiB`，首次使用功能另取 `2.592 MiB`，超限构建返回失败并禁止发布生产）单列跟踪，详见 [docs/DELIVERY_VERIFICATION.md](docs/DELIVERY_VERIFICATION.md)。
 
 ## 一、十维全栈规范落地矩阵（核实跳过已完成项 + 增量闭环跟踪）
 

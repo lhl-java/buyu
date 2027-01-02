@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu） AI 协作、全栈工程规范与必装游戏开发 Skills 总纲
 
-> **本轮验收**　完整 Unity WebGL 分模块直启目录 5.711 MiB，主 WASM 1.546 MiB。首次使用功能另取 2.628 MiB 代码。仍超 4 MiB，禁止发布。横屏仙港美术传输 17.136 MiB，解码后 17.339 MiB，11 个功能按需下载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　完整 Unity WebGL 直启目录 5.586 MiB（主 WASM 1.587 MiB，数据包 3.881 MiB），超出 4 MiB 上限 1,663,145 字节，禁止发布。首次使用功能另取 2.592 MiB 代码。横屏仙港美术传输 16.960 MiB，解码后 17.163 MiB，11 个功能按需下载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > `CLAUDE.md` 通过 `@AGENTS.md` 单行导入本文件，Gemini / Codex / Claude Code / Antigravity / Copilot 共同遵守。换新电脑或新开会话直接以本文件、`README.md` 与 `HANDOFF_PROGRESS.md` 为唯一工程准绳。
 
