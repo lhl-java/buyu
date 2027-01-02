@@ -1,6 +1,6 @@
 # 《灵海仙渔》（Buyu）全栈研发进度、十维规范与换电脑无缝接续总表
 
-> **本轮验收**　完整 Unity WebGL 直启包 8.276 MiB，WASM 单项 3.953 MiB，完整包仍超 4 MiB，禁止发布。横屏仙港远端美术含图集实测 17.905 MiB，11 个功能按需下载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
+> **本轮验收**　完整 Unity WebGL 直启包 8.115 MiB，WASM 单项 3.950 MiB，完整包仍超 4 MiB，禁止发布。横屏仙港远端美术含图集实测 17.473 MiB，11 个功能按需下载。详见[联机和分包验收记录](docs/DELIVERY_VERIFICATION.md)。
 
 > 本文件（`HANDOFF_PROGRESS.md`）与 [AGENTS.md](AGENTS.md)、[README.md](README.md) 随仓实时同步维护。全仓代码、配置、脚本、Submodule URL（`../<repo>.git`）与图片 `.generation.json` 回执**一律采用仓库相对路径**，零本机盘符、零明文 API Key。换任意新电脑执行 `git clone --recurse-submodules https://github.com/lhl-java/buyu.git` + `.\scripts\init-workspace.ps1` + `codex login` 后，按下文核验构建模块、依赖和技能清单。
 
