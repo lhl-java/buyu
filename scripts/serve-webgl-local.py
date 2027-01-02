@@ -82,9 +82,15 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
     parser.add_argument("--theme", choices=("dao_q", "coc_cartoon", "native", "all"))
+    parser.add_argument("--on-demand", action="store_true", help="Serve the locally verified split player")
     args = parser.parse_args()
 
-    if args.theme and args.theme != "all":
+    if args.on_demand:
+        if args.theme not in (None, "dao_q"):
+            parser.error("The split build currently targets dao_q")
+        WEBGL_DIR = ROOT / "dist/webgl-split-dao_q"
+        CDN_ART_DIR = ROOT / "dist/cdn-split-dao_q/BuyuArt"
+    elif args.theme and args.theme != "all":
         WEBGL_DIR = ROOT / "dist" / f"webgl-{args.theme}"
         CDN_ART_DIR = ROOT / "dist" / f"cdn-{args.theme}" / "BuyuArt"
     elif not args.theme and not WEBGL_DIR.is_dir() and (ROOT / "dist" / "webgl-dao_q").is_dir():

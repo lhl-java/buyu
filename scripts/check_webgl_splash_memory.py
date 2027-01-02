@@ -54,6 +54,8 @@ def measure(browser, base, output):
             page.wait_for_timeout(100)
         page.wait_for_timeout(900)
         sample = page.evaluate("window.__splashMemory")
+        if any("/BuyuArt/runtime/" in r.request.url for r in requests):
+            raise RuntimeError("Unexpected feature download during splash")
         if errors or not requests or not sample["wasm"] or not sample["peak"]:
             raise RuntimeError(f"Cannot measure Unity splash: {errors or sample}")
         page.screenshot(path=str(output))
@@ -63,11 +65,13 @@ def measure(browser, base, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--theme", choices=THEMES, default=json.loads(CONFIG.read_text("utf-8"))["default_theme"])
+    parser.add_argument("--on-demand", action="store_true", help="Measure the complete split player")
     args = parser.parse_args()
-    player = ROOT / "dist" / ("webgl-" + args.theme)
+    variant = "split-" if args.on_demand else ""
+    player = ROOT / "dist" / ("webgl-" + variant + args.theme)
     if not (player / "index.html").is_file() or not any((player / "Build").glob("*.wasm.br")):
         raise SystemExit("Build the complete Unity WebGL player first")
-    out = ROOT / "logs" / ("splash-" + args.theme)
+    out = ROOT / "logs" / ("splash-" + variant + args.theme)
     out.mkdir(exist_ok=True, parents=True)
     spec = importlib.util.spec_from_file_location("preview", ROOT / "scripts/serve-webgl-local.py")
     preview = importlib.util.module_from_spec(spec)
