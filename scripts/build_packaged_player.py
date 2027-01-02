@@ -98,6 +98,13 @@ def prepare_webgl(client, *, practice=False):
     for link_file in ("link.xml", "link.substitutions.xml"):
         shutil.copyfile(ROOT / "scripts" / ("webgl-" + link_file), client / "Assets" / link_file)
 
+    # BuildAssetBundles compiles player scripts before BuildPlayer applies
+    # extraScriptingDefines. The stripped temporary project has no texture
+    # downloader even during that earlier compilation.
+    loader = client / "Assets/Scripts/Art/BuyuArtLoader.cs"
+    guard = "#if UNITY_WEBGL && !UNITY_EDITOR\n#define BUYU_PACKAGED_WEBGL\n#endif\n"
+    loader.write_bytes((guard + loader.read_text("utf-8-sig")).encode())
+
     # The WebGL texture decoder borrows native buffers for a synchronous call.
     # Do not enable unsafe compilation in the source project or other targets.
     assembly = client / "Assets/Scripts/BuyuClient.asmdef"
