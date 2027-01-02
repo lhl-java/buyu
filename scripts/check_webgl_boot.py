@@ -21,7 +21,7 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:8081")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument("--timeout", type=int, default=180)
-    parser.add_argument("--route", choices=("direct", "codex", "panels", "orientation", "workshop", "blitz", "duel"), default="direct")
+    parser.add_argument("--route", choices=("direct", "codex", "shop", "panels", "orientation", "workshop", "blitz", "duel"), default="direct")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
@@ -158,7 +158,7 @@ def main():
                 if body.get("code") != 0 or (body.get("profile") or {}).get("preferred_orientation") != requested:
                     errors.append("server did not persist " + requested)
                 orientations.append(requested)
-        if response.request.method != "POST" or args.route in ("direct", "codex", "panels", "orientation"):
+        if response.request.method != "POST" or args.route in ("direct", "codex", "shop", "panels", "orientation"):
             return
         action = path.rsplit("/", 1)[-1]
         if action not in ("save", "preview-code", "join-code", "start", "settle"):
@@ -404,6 +404,7 @@ def main():
                     checkpoint("lobby")
                 panels = {
                     "codex": [("codex", 644, 950)],
+                    "shop": [("shop", 1271, 950)],
                     "orientation": [("settings", 1856, 55)],
                     "panels": [("rooms", 1668, 55), ("signin", 1117, 950), ("friends", 1432, 950),
                                ("ranking", 1590, 950),
@@ -435,7 +436,7 @@ def main():
                         portraits = set(payload) - welcome
                         if len(portraits) != 14:
                             raise SystemExit("Missing selectable portraits")
-                    if key in ("codex", "rooms"):
+                    if key in ("codex", "shop", "rooms"):
                         shared.update(payload)
                     blocks.update(payload)
                     expected.update(payload)
@@ -489,7 +490,7 @@ def main():
                     click(50, 520)
                     page.wait_for_timeout(800)
                 manifest = f"pack_{theme}_city_{args.sea}.json"
-                if args.route in ("direct", "codex", "panels"):
+                if args.route in ("direct", "codex", "shop", "panels"):
                     click(SEA_X[args.sea], 734)
                 else:
                     click(1383, 55)
@@ -517,6 +518,8 @@ def main():
                     sea_blocks = {"blocks/" + b["sha256"] + ".bin": b["size"] for b in json.load(reply)["blocks"]}
                     if shared and not shared.intersection(sea_blocks):
                         raise SystemExit("Sea did not reuse previously mounted previews")
+                    if args.route == "shop" and config.get("defer_pet_portraits") and len(shared & set(sea_blocks)) != 1:
+                        raise SystemExit("Expected one shared pet and celebration block")
                     if not portraits.issubset(sea_blocks):
                         raise SystemExit("Sea did not reuse friend portraits")
                     blocks.update(sea_blocks)
@@ -525,7 +528,7 @@ def main():
                 click(1098, 716)
                 wait_until(lambda: frames - before >= 3 and expected.issubset(packages))
                 page.screenshot(path=str(logs / "webgl-table.png"))
-                if args.route not in ("direct", "codex", "panels") and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
+                if args.route not in ("direct", "codex", "shop", "panels") and actions != preview + ["start" if args.route == "blitz" else "join-code"]:
                     errors.append(f"wrong assignment order: {actions}")
                 check_packages(args.sea)
                 if frames - before < 3:
