@@ -93,6 +93,7 @@ def package(work, config):
     subprocess.run(["node", scripts / "webgl_harbor.cjs", cdn], check=True)
     subprocess.run(["node", scripts / "webgl_split.cjs", root, cdn], check=True)
     subprocess.run(["node", scripts / "recompress_webgl.cjs", player / "Build"], check=True)
+    subprocess.run(["node", scripts / "webgl_download.cjs", player / "Build"], check=True)
 
 
 def verify_and_copy(work, config):
