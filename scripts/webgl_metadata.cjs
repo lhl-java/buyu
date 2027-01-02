@@ -31,13 +31,12 @@ function entry(data, name) {
 
 // Self-contained. This exact function is injected into the staged Unity loader
 // and used during the build for byte comparison. Accept unfiltered data too.
-function restoreMetadata(bytes, columns = {}) {
+function restoreMetadata(bytes, columns = {}, scratch = new Uint8Array(0)) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const read = i => view.getUint32(i, true);
   if (read(0) !== 0x31555942) return;
   if (read(4) !== 113 || read(8) !== 548) throw Error("Invalid metadata directory");
   let end = 548;
-  let scratch = new Uint8Array(0);
   for (let i = 8; i < 548; i += 12) {
     const tag = read(i + 8);
     const mode = tag >>> 30;
@@ -207,10 +206,18 @@ function packData(raw, loader, compress, filterEngine = false) {
   restoreMetadata(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), columns);
   if (plan) restoreEngine(entry(test, "data.unity3d"), ...plan);
   if (!raw.equals(test)) throw new Error("Metadata byte comparison failed");
-  let restore = 'if(f==="Il2CppData/Metadata/global-metadata.dat")(' + restoreMetadata.toString() +
-    ')(h,' + JSON.stringify(columns) + ');';
+  // Unity's file loop is synchronous. Function-scoped scratch is shared
+  // between iterations and becomes unreachable when this archive is mounted.
+  const packed = metadata(filtered);
+  let size = Math.max(plan ? 524280 : 0, columns.refs ? 262144 : 0);
+  for (let i = 8; i < 548; i += 12) {
+    if (packed.readUInt32LE(i + 8) >>> 30) size = Math.max(size, packed.readUInt32LE(i + 4));
+  }
+  let restore = 'var buyuScratch=buyuScratch||new Uint8Array(' + size + ');';
+  restore += 'if(f==="Il2CppData/Metadata/global-metadata.dat")(' + restoreMetadata.toString() +
+    ')(h,' + JSON.stringify(columns) + ',buyuScratch);';
   if (plan) restore += 'if(f==="data.unity3d")(' + restoreEngine.toString() +
-    ')(h,' + JSON.stringify(plan).slice(1, -1) + ');';
+    ')(h,' + plan[0] + ',' + JSON.stringify(plan[1] || null) + ',buyuScratch);';
   return {out, loader: loader.replace(hook, () => restore + hook)};
 }
 

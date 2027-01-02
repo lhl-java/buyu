@@ -1,9 +1,10 @@
 // Standard UnityFS storage is restored before Unity opens data.unity3d.
 // Only the encoder needs Node. Only the restoration code ships.
-function restoreEngine(bytes, cube, font) {
+function restoreEngine(bytes, cube, font, scratch) {
   const count = 131070;
   if (!Number.isInteger(cube) || cube < 0 || cube + 4 * count > bytes.length) throw Error("Invalid skybox offset");
-  const copy = new Uint8Array(bytes.subarray(cube, cube + 4 * count));
+  const copy = scratch || new Uint8Array(4 * count);
+  copy.set(bytes.subarray(cube, cube + 4 * count));
   for (const channel of [1, 0, 2, 3]) {
     let last = 0;
     for (let i = 0; i < count; i++) {
@@ -15,7 +16,7 @@ function restoreEngine(bytes, cube, font) {
   if (font) {
     const [start, heads, flags, x, y] = font;
     const n = heads + flags + x + y;
-    if (!font.every(v => Number.isInteger(v) && v >= 0) || n > copy.length ||
+    if (!font.every(v => Number.isInteger(v) && v >= 0) || n > 4 * count ||
         start + n > bytes.length) throw Error("Invalid outline streams");
     copy.set(bytes.subarray(start, start + n));
     const view = new DataView(copy.buffer);
@@ -34,10 +35,11 @@ function restoreEngine(bytes, cube, font) {
       }
       if (left !== 0 || end > heads || p > heads + flags || a > n - y || b > n)
         throw Error("Invalid outline lengths");
-      bytes.set(copy.subarray(h, end), out); out += end - h;
-      bytes.set(copy.subarray(first, p), out); out += p - first;
-      bytes.set(copy.subarray(ax, a), out); out += a - ax;
-      bytes.set(copy.subarray(by, b), out); out += b - by;
+      // Copy short runs without constructing four view objects per glyph.
+      for (let i = h; i < end; i++) bytes[out++] = copy[i];
+      for (let i = first; i < p; i++) bytes[out++] = copy[i];
+      for (let i = ax; i < a; i++) bytes[out++] = copy[i];
+      for (let i = by; i < b; i++) bytes[out++] = copy[i];
       h = end;
     }
     if (out !== start + n) throw Error("Truncated outlines");

@@ -233,3 +233,40 @@ test("separate and restore simple glyph runs without changing the fallback font 
   font.writeInt16BE(-1, 1200);
   assert.equal(encodeEngine(archive).length, 1);
 });
+
+test("the archive loop reuses one bounded scratch array for metadata and skybox", () => {
+  const engine = Buffer.alloc(540000);
+  engine.write("UnityFS\0");
+  engine.writeUInt32BE(9, 8);
+  engine.write("Default-Skybox-Cubemap", 128);
+  engine.writeUInt32LE(128, 156);
+  engine.writeUInt32LE(128, 160);
+  engine.writeUInt32LE(524280, 240);
+  engine.fill(32, 244);
+  const data = metadata(fixture()), title = "data.unity3d";
+  const head = Buffer.alloc(44 + name.length + title.length);
+  head.write("UnityWebData1.0\0");
+  head.writeUInt32LE(head.length, 16);
+  let p = 20, offset = head.length;
+  for (const [key, bytes] of [[title, engine], [name, data]]) {
+    head.writeUInt32LE(offset, p);
+    head.writeUInt32LE(bytes.length, p + 4);
+    head.writeUInt32LE(key.length, p + 8);
+    head.write(key, p + 12);
+    p += 12 + key.length;
+    offset += bytes.length;
+  }
+  const raw = Buffer.concat([head, engine, data]);
+  const {out, loader} = packData(raw, hook, compress, true);
+  const bytes = zlib.brotliDecompressSync(out);
+  const files = [[title, bytes.subarray(head.length, head.length + engine.length)], [name, metadata(bytes)]];
+  const lengths = [];
+  class Traced extends Uint8Array {
+    constructor(n) { super(n); lengths.push(this.length); }
+  }
+  vm.runInNewContext("for(const [f,h] of files){" + loader + "}", {
+    Uint8Array: Traced, files, m: {FS_createDataFile() {}}
+  });
+  assert.deepEqual(bytes, raw);
+  assert.deepEqual(lengths, [524280]);
+});
