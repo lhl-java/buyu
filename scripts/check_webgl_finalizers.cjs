@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const {dependencies, finalizerSlots} = require("./webgl_finalizers.cjs");
+const {dependencies, finalizerSlots, nativeCleanup} = require("./webgl_finalizers.cjs");
 
 test("keep untraced direct callees, stop at traced functions and terminate cycles", () => {
   const profile = Buffer.alloc(8 + 4 * 5);
@@ -45,4 +45,14 @@ test("retain explicit and implicit Dispose only on finalizable classes, includin
   memory.copy(memory, 100, 64, 76);
   memory.writeUInt32LE(140, 108);
   assert.throws(() => finalizerSlots(dir, memory), /Ambiguous/);
+});
+
+test("native text cleanup must be present even when its call is indirect", () => {
+  const memory = Buffer.alloc(200);
+  memory.write("UnityEngine.TextGenerator::Internal_Destroy\0", 92);
+  const types = new Set(["TextGenerator"]);
+  // Signed LEB: 92, 130. The slot belongs to a native registration call.
+  const wasm = Buffer.from([0x41, 0xdc, 0, 0x41, 0x82, 1, 0x10, 4]);
+  assert.deepEqual([...nativeCleanup(wasm, memory, types)], [130]);
+  assert.throws(() => nativeCleanup(wasm.subarray(0, 6), memory, types), /Missing native/);
 });

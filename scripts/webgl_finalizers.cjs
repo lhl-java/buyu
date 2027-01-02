@@ -19,7 +19,7 @@ function inspect(file) {
 
 // Resolve the generated Il2CppCodeGenModule in this exact build, never by
 // saved function IDs. Its first three wasm32 fields are name, count, pointers.
-function finalizerSlots(folder, memory) {
+function finalizerSlots(folder, memory, cleanupTypes = new Set()) {
   const slots = new Set();
   for (const file of fs.readdirSync(folder).filter(f => f.endsWith("_CodeGen.c"))) {
     const source = fs.readFileSync(path.join(folder, file), "utf8");
@@ -42,12 +42,52 @@ function finalizerSlots(folder, memory) {
     // static direct-call graph. Include disposal slots of finalizable types.
     const types = new Set(names.filter(m => m.includes("_Finalize_m"))
       .map(m => m.split("_Finalize_m")[0]));
+    for (const type of types) cleanupTypes.add(type);
     names.forEach((method, i) => {
       const match = /^(.+?)_(?:Finalize|System_IDisposable_Dispose|Dispose|Internal_Destroy)_m/.exec(method);
       if (match && types.has(match[1])) slots.add(memory.readUInt32LE(base + 4 * i));
     });
   }
   if (!slots.size || slots.has(0)) throw Error("Missing IL2CPP finalizer registrations");
+  return slots;
+}
+
+
+// IL2CPP resolves native internal calls by name. Recover this toolchain's
+// RegisterInternalCalls rows: i32.const name, i32.const table slot, call.
+// The managed IDisposable target alone cannot free the native text generator.
+function nativeCleanup(wasm, memory, types) {
+  const slots = new Set();
+  const strings = memory.toString("latin1");
+  const pattern = /\0UnityEngine\.(?:\w+\.)*(\w+)::\w*(?:Destroy|Release|Cleanup|Dispose)\w*(?=\0)/g;
+  let text = false;
+  for (const match of strings.matchAll(pattern)) {
+    if (!types.has(match[1])) continue;
+    const name = match[0].slice(1);
+    const key = [0x41];
+    let address = match.index + 1;
+    while (address >= 64) {
+      key.push((address & 127) | 128);
+      address >>>= 7;
+    }
+    const prefix = Buffer.from([...key, address, 0x41]);
+    for (let i = wasm.indexOf(prefix); i >= 0; i = wasm.indexOf(prefix, i + 1)) {
+      let slot = 0, shift = 0, p = i + prefix.length;
+      while (p < wasm.length && shift < 28) {
+        const b = wasm[p++];
+        slot |= (b & 127) << shift;
+        if (!(b & 128)) {
+          if (!(b & 64) && wasm[p] === 0x10 && slot > 0) {
+            slots.add(slot);
+            if (name === "UnityEngine.TextGenerator::Internal_Destroy") text = true;
+          }
+          break;
+        }
+        shift += 7;
+      }
+    }
+  }
+  if (types.has("TextGenerator") && !text) throw Error("Missing native TextGenerator cleanup");
   return slots;
 }
 
@@ -72,7 +112,11 @@ function dependencies(roots, profile, graph) {
 
 function split(tool, folder) {
   const {memory, table, imported} = inspect("original.wasm");
-  const slots = finalizerSlots(folder, memory);
+  const types = new Set();
+  const slots = finalizerSlots(folder, memory, types);
+  const native = nativeCleanup(fs.readFileSync("original.wasm"), memory, types);
+  for (const slot of native) slots.add(slot);
+  console.log("Native cleanup entries:", native.size);
   const opt = path.join(path.dirname(tool), "wasm-opt" + path.extname(tool));
   const report = flag => execFileSync(opt, ["original.wasm", "--all-features", flag], {
     encoding: "utf8", windowsHide: true, maxBuffer: 96 * 1024 * 1024
@@ -103,5 +147,5 @@ function split(tool, folder) {
   console.log("Verified finalizer and disposal slots:", slots.size, "additional functions:", keep.length);
 }
 
-module.exports = {dependencies, finalizerSlots};
+module.exports = {dependencies, finalizerSlots, nativeCleanup};
 if (require.main === module) split(process.argv[2], process.argv[3]);
