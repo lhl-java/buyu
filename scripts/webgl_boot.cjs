@@ -42,7 +42,7 @@ function opaquePixels(png) {
   return {w, h, pixels};
 }
 
-// BRG2 is one byte-normalized rANS stream, decoded directly into the texture.
+// BRG3 is one byte-normalized rANS stream, decoded directly into the texture.
 // There are 10 activity bins for G, and 20 each for R-G and B-G (split by
 // whether the green prediction missed). Tables have 4096 slots each.
 function encode({w, h, pixels}) {
@@ -63,8 +63,18 @@ function encode({w, h, pixels}) {
       for (let x = 0, i = y * w; x < w; x++, i++, pos++, top++, older++) {
         const a = values[pos - 1], b = values[top], u = values[top - 1];
         const med = Math.min(Math.max(a, b), Math.max(Math.min(a, b), a + b - u));
-        const pred = (5 * med + 10 * (a + b) - 5 * u +
-          2 * (values[top + 1] - b - values[pos - 2] - values[older]) + 8) >> 4;
+        // Fixed 12-tap predictors fitted to the approved opaque splash. Each
+        // channel's spatial coefficients sum to 64. Chroma also uses the
+        // signed green residual. Keep integer arithmetic in sync with BuyuBoot.
+        const r = values[top + 1], l = values[pos - 2], t = values[older];
+        const ul = values[top - 2], lu = values[older - 1], ru = values[older + 1];
+        const rr = values[top + 2], corner = values[older - 2];
+        const sum = c === 0
+          ? 30*med + 61*a + 42*b - 65*u + 3*r - 30*l - 31*t + 24*ul + 35*lu + ru + 2*rr - 8*corner
+          : c === 1
+            ? 15*med + 69*a + 31*b - 48*u + 18*r - 23*l - 13*t + 7*ul + 14*lu - 9*ru + 3*corner - 6*green[x]
+            : 16*med + 63*a + 30*b - 40*u + 17*r - 20*l - 15*t + 3*ul + 14*lu - 8*ru + rr + 3*corner - 11*green[x];
+        const pred = (sum + 32) >> 6;
         const value = pixels[i * 4 + [1, 0, 2][c]] - (c ? pixels[i * 4 + 1] : 0);
         const error = ((value - pred) << 24) >> 24;
         const z = 3 * (errors[pos - 1] + errors[top]) + errors[top - 1] + errors[top + 1] +
@@ -82,7 +92,7 @@ function encode({w, h, pixels}) {
     }
   }
   const header = Buffer.alloc(12 + 2 * freq.length + 4);
-  header.write("BRG2");
+  header.write("BRG3");
   header.writeUInt32LE(w, 4);
   header.writeUInt32LE(h, 8);
   const starts = new Uint16Array(freq.length);

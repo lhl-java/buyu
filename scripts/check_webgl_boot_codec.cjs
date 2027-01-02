@@ -13,6 +13,7 @@ test("compare every RGB channel against the opaque original in Unity's bottom-up
   const original = opaquePixels(source);
   assert.ok(original);
   const encoded = encode(original);
+  assert.equal(encoded.toString("ascii", 0, 4), "BRG3");
   verify(source, encoded, plugin);
   encoded[encoded.length - 1] ^= 1;
   assert.throws(() => verify(source, encoded, plugin), /Unexpected WebGL splash/);
@@ -57,6 +58,9 @@ test("reject truncated streams, invalid frequency tables and unsafe heap ranges"
   assert.deepEqual(heap.subarray(src, src + size), encoded);
   assert.ok(heap.subarray(dst - 16, dst).every(b => b === 0xa5));
   assert.ok(heap.subarray(-16).every(b => b === 0xa5));
+  heap[src + 3] = 52;
+  assert.equal(decode(src, size, dst), 0);
+  heap[src + 3] = encoded[3];
   heap.writeUInt16LE(65535, src + 12);
   assert.equal(decode(src, size, dst), 0);
 });
