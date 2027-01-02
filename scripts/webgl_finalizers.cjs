@@ -38,8 +38,13 @@ function finalizerSlots(folder, memory) {
     }
     if (pointers.size !== 1) throw Error("Ambiguous code registration for " + name);
     const [base] = pointers;
+    // TextGenerator.Finalize uses an interface call, absent from the
+    // static direct-call graph. Include disposal slots of finalizable types.
+    const types = new Set(names.filter(m => m.includes("_Finalize_m"))
+      .map(m => m.split("_Finalize_m")[0]));
     names.forEach((method, i) => {
-      if (method.includes("_Finalize_m")) slots.add(memory.readUInt32LE(base + 4 * i));
+      const match = /^(.+?)_(?:Finalize|System_IDisposable_Dispose|Dispose|Internal_Destroy)_m/.exec(method);
+      if (match && types.has(match[1])) slots.add(memory.readUInt32LE(base + 4 * i));
     });
   }
   if (!slots.size || slots.has(0)) throw Error("Missing IL2CPP finalizer registrations");
@@ -95,7 +100,7 @@ function split(tool, folder) {
   for (const slot of slots) {
     if (!primary.table.get(slot)) throw Error("Deferred IL2CPP finalizer at " + slot);
   }
-  console.log("Verified finalizer slots:", slots.size, "additional functions:", keep.length);
+  console.log("Verified finalizer and disposal slots:", slots.size, "additional functions:", keep.length);
 }
 
 module.exports = {dependencies, finalizerSlots};

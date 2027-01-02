@@ -20,24 +20,28 @@ test("keep untraced direct callees, stop at traced functions and terminate cycle
   assert.throws(() => dependencies([0], profile, ""), /call graph/);
 });
 
-test("method indices resolve through the matching generated table, including null rows", t => {
+test("retain explicit and implicit Dispose only on finalizable classes, including null rows", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "buyu-methods-"));
   t.after(() => {
     fs.unlinkSync(path.join(dir, "Example_CodeGen.c"));
     fs.rmdirSync(dir);
   });
   fs.writeFileSync(path.join(dir, "Example_CodeGen.c"),
-    'static Il2CppMethodPointer s_methodPointers[3] = { NULL, Test_Finalize_mABC, Test_Init_mDEF, };\n' +
-    'const Il2CppCodeGenModule g_Example_CodeGenModule = { "Example.dll", 3, s_methodPointers };');
+    'static Il2CppMethodPointer s_methodPointers[6] = { NULL, Test_Finalize_mABC, Test_Init_mDEF, ' +
+    'Test_System_IDisposable_Dispose_mAAA, Test_Dispose_mBBB, Another_Dispose_mCCC, };\n' +
+    'const Il2CppCodeGenModule g_Example_CodeGenModule = { "Example.dll", 6, s_methodPointers };');
   const memory = Buffer.alloc(256);
   memory.write("Example.dll\0", 16);
   memory.writeUInt32LE(16, 64);
-  memory.writeUInt32LE(3, 68);
+  memory.writeUInt32LE(6, 68);
   memory.writeUInt32LE(128, 72);
   assert.throws(() => finalizerSlots(dir, memory), /Missing/);
   memory.writeUInt32LE(321, 132);
   memory.writeUInt32LE(432, 136);
-  assert.deepEqual([...finalizerSlots(dir, memory)], [321]);
+  memory.writeUInt32LE(543, 140);
+  memory.writeUInt32LE(654, 144);
+  memory.writeUInt32LE(765, 148);
+  assert.deepEqual([...finalizerSlots(dir, memory)], [321, 543, 654]);
   memory.copy(memory, 100, 64, 76);
   memory.writeUInt32LE(140, 108);
   assert.throws(() => finalizerSlots(dir, memory), /Ambiguous/);
