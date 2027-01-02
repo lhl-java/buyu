@@ -80,8 +80,8 @@ def collect(work, config, tool):
         (root / "action.profile").rename(root / profile)
         profiles.append(profile)
     run(tool, "--merge-profiles", *profiles, "-o", "front.profile")
-    run(tool, "original.wasm", "--all-features", "--no-placeholders", "--profile=front.profile",
-        "-o1", "primary.wasm", "-o2", "secondary.wasm")
+    cpp = work / "buyu-client/Library/Bee/artifacts/WebGL/il2cppOutput/wasm/cpp"
+    run("node", helper.with_name("webgl_finalizers.cjs"), tool, cpp)
 
 
 def package(work, config):
