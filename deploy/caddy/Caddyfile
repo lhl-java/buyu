@@ -25,14 +25,23 @@ buyu.example.com {
 
 	@art path /BuyuArt/* /StreamingAssets/BuyuArt/*
 	handle @art {
-		uri strip_prefix /StreamingAssets
-		root * /var/www/buyu/cdn
-		header Access-Control-Allow-Origin "*"
-		@block path_regexp ^/(StreamingAssets/)?BuyuArt/blocks/[0-9a-f]+\.bin$
-		@catalog path *.json
-		header @catalog Cache-Control "no-cache"
-		header @block Cache-Control "public, max-age=31536000, immutable"
-		file_server
+		route {
+			uri strip_prefix /StreamingAssets
+			root * /var/www/buyu/cdn
+			header Access-Control-Allow-Origin "*"
+			@runtime {
+				path_regexp ^/(StreamingAssets/)?BuyuArt/runtime/[0-9a-f]+\.wasm\.br$
+				file
+			}
+			header @runtime Content-Type application/wasm
+			header @runtime Content-Encoding br
+			header @runtime Cache-Control "public, max-age=31536000, immutable"
+			@block path_regexp ^/(StreamingAssets/)?BuyuArt/blocks/[0-9a-f]+\.bin$
+			@catalog path *.json
+			header @catalog Cache-Control "no-cache"
+			header @block Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
 	}
 
 	handle {

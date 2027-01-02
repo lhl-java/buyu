@@ -48,6 +48,13 @@ def check(port, cert, web, art):
                     or headers.get("Access-Control-Allow-Origin") != "*"):
                 raise ValueError(f"{prefix + name}: {headers}")
         request(prefix + "blocks/missing.bin", status=404)
+        for module in (art / "runtime").glob("*.wasm.br"):
+            headers, raw = request(prefix + "runtime/" + module.name)
+            if (headers.get_content_type() != "application/wasm" or headers.get("Content-Encoding") != "br"
+                    or headers.get("Access-Control-Allow-Origin") != "*"
+                    or "immutable" not in headers.get("Cache-Control", "") or raw != module.read_bytes()):
+                raise ValueError(f"Invalid {prefix}runtime/{module.name} response: {headers}")
+        request(prefix + "runtime/missing.wasm.br", status=404)
     request("/healthz", headers={"Accept-Encoding": "identity"})
     post = {"Content-Type": "application/json"}
     login = json.loads(request("/api/player/login", body={"player_id": 24310, "display_name": "仙港"}, headers=post)[1])
@@ -62,7 +69,7 @@ def check(port, cert, web, art):
 
 def run(binary, api, ws, public):
     theme = os.environ["BUYU_TEST_THEME"]
-    if theme not in THEMES or not api.startswith("127.0.0.1:") or not ws.isdigit():
+    if (theme not in THEMES and theme not in {"split-" + k for k in THEMES}) or not api.startswith("127.0.0.1:") or not ws.isdigit():
         raise ValueError("expected local fixture")
     port = int(public)
     web, cdn = (ROOT / "dist" / (name + theme) for name in ("webgl-", "cdn-"))
