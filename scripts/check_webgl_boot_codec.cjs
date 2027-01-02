@@ -34,8 +34,20 @@ test("reject truncated streams, invalid frequency tables and unsafe heap ranges"
   const heap = Buffer.alloc(dst + 1920 * 1080 * 3 + 16, 0xa5);
   heap.set(encoded, src);
   const lib = {};
-  require("node:vm").runInNewContext(plugin,
-    {HEAPU8: heap, mergeInto: Object.assign, LibraryManager: {library: lib}, Math});
+  let scratch = 0;
+  const context = {HEAPU8: heap, mergeInto: Object.assign, LibraryManager: {library: lib}, Math};
+  for (const Type of [Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array]) {
+    context[Type.name] = class extends Type {
+      constructor(length) {
+        super(length);
+        scratch += this.byteLength;
+      }
+    };
+  }
+  require("node:vm").runInNewContext(plugin, context);
+  assert.equal(lib.BuyuBootDecode(src, size, dst, 1920, 1080), 1);
+  // Symbols, ranges, three rows each of sample and prediction history.
+  assert.ok(scratch > 0 && scratch <= 307948, "decoder scratch bytes: " + scratch);
   const decode = (start, length, out, width = 1920) => lib.BuyuBootDecode(start, length, out, width, 1080);
   assert.equal(decode(src, size, dst, 1919), 0);
   assert.equal(decode(src, 25615, dst), 0);
