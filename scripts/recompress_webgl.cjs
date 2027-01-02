@@ -82,7 +82,7 @@ async function repack(file, magic) {
         candidate.out.length - Buffer.byteLength(candidate.loader) :
         Math.min(original.length, result.length) - candidate.out.length - overhead;
       if (saved > 0) {
-        console.log(candidate === engine ? "Engine and splash filters net saving:" :
+        console.log(candidate === engine ? "Skybox filter net saving:" :
                     candidate === archive ? "UnityFS additional saving:" :
                     "IL2CPP metadata net saving including loader:", saved);
         patched = {script, source: candidate.loader};

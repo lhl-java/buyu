@@ -98,6 +98,13 @@ def prepare_webgl(client, *, practice=False):
     for link_file in ("link.xml", "link.substitutions.xml"):
         shutil.copyfile(ROOT / "scripts" / ("webgl-" + link_file), client / "Assets" / link_file)
 
+    # The WebGL texture decoder borrows native buffers for a synchronous call.
+    # Do not enable unsafe compilation in the source project or other targets.
+    assembly = client / "Assets/Scripts/BuyuClient.asmdef"
+    if assembly.exists():
+        settings = json.loads(assembly.read_text("utf-8-sig"))
+        settings["allowUnsafeCode"] = True
+        assembly.write_bytes((json.dumps(settings, indent=4) + "\n").encode())
     if practice:
         # The separate practice installer reads the two original boot hashes after compilation.
         return

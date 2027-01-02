@@ -42,28 +42,87 @@ function opaquePixels(png) {
   return {w, h, pixels};
 }
 
+// BRG2 is one byte-normalized rANS stream, decoded directly into the texture.
+// There are 10 activity bins for G, and 20 each for R-G and B-G (split by
+// whether the green prediction missed). Tables have 4096 slots each.
 function encode({w, h, pixels}) {
-  const data = Buffer.alloc(12 + w * h * 3);
-  data.write("BRG1");
-  data.writeUInt32LE(w, 4);
-  data.writeUInt32LE(h, 8);
-  let p = 12;
-  for (const c of [1, 0, 2]) {
-    const line = new Int16Array(w);
-    for (let y = 0; y < h; y++) {
-      let left = 0, corner = 0;
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        const value = pixels[i + c] - (c === 1 ? 0 : pixels[i + 1]);
-        const up = line[x];
-        const prediction = Math.min(Math.max(left, up), Math.max(Math.min(left, up), left + up - corner));
-        data[p++] = value - prediction;
-        corner = up;
-        line[x] = left = value;
+  const length = w * h * 3;
+  const symbols = new Uint16Array(length);
+  const freq = new Uint32Array(50 * 256);
+  // Keep only two history rows per channel, as in the WebGL decoder.
+  const stride = w + 4;
+  const values = new Int16Array(9 * stride);
+  const errors = new Uint8Array(values.length);
+  const green = new Int8Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let c = 0; c < 3; c++) {
+      const base = c * 3 * stride + 2;
+      let pos = base + (y % 3) * stride;
+      let top = base + ((y + 2) % 3) * stride;
+      let older = base + ((y + 1) % 3) * stride;
+      for (let x = 0, i = y * w; x < w; x++, i++, pos++, top++, older++) {
+        const a = values[pos - 1], b = values[top], u = values[top - 1];
+        const med = Math.min(Math.max(a, b), Math.max(Math.min(a, b), a + b - u));
+        const pred = (5 * med + 10 * (a + b) - 5 * u +
+          2 * (values[top + 1] - b - values[pos - 2] - values[older]) + 8) >> 4;
+        const value = pixels[i * 4 + [1, 0, 2][c]] - (c ? pixels[i * 4 + 1] : 0);
+        const error = ((value - pred) << 24) >> 24;
+        const z = 3 * (errors[pos - 1] + errors[top]) + errors[top - 1] + errors[top + 1] +
+          errors[pos - 2] + errors[older] + errors[top + 2] + errors[older - 1] +
+          (c ? 2 * Math.abs(green[x]) : 0);
+        const group = c ? c * 2 - (green[x] === 0 ? 1 : 0) : 0;
+        const bin = group * 10 + Math.min(9, 31 - Math.clz32(z + 1));
+        const symbol = (bin << 8) | ((c && green[x] < 0 ? -error : error) & 255);
+        symbols[3 * i + c] = symbol;
+        freq[symbol]++;
+        values[pos] = value;
+        errors[pos] = Math.abs(error);
+        if (!c) green[x] = error;
       }
     }
   }
-  return data;
+  const header = Buffer.alloc(12 + 2 * freq.length + 4);
+  header.write("BRG2");
+  header.writeUInt32LE(w, 4);
+  header.writeUInt32LE(h, 8);
+  const starts = new Uint16Array(freq.length);
+  for (let base = 0; base < freq.length; base += 256) {
+    let total = 0, used = 0, peak = base;
+    for (let i = base; i < base + 256; i++) {
+      total += freq[i];
+      if (freq[i] > freq[peak]) peak = i;
+    }
+    for (let i = base; i < base + 256; i++) {
+      if (freq[i]) used += (freq[i] = Math.max(1, Math.round(freq[i] * 4096 / total)));
+    }
+    // Spread any rounding error across occupied symbols. Never lose a rare event.
+    if (used < 4096) freq[peak] += 4096 - used;
+    while (used > 4096) {
+      for (let i = base; i < base + 256 && used > 4096; i++) {
+        if (freq[i] > 1) { freq[i]--; used--; }
+      }
+    }
+    let off = 0;
+    for (let i = base; i < base + 256; i++) {
+      starts[i] = off;
+      header.writeUInt16LE(freq[i], 12 + i * 2);
+      off += freq[i];
+    }
+  }
+  // Encode backwards over consumed symbols. The state stays below 2^31
+  // and even a frequency of one emits at most two bytes per symbol.
+  const stream = Buffer.from(symbols.buffer);
+  let state = 1 << 23, p = stream.length;
+  for (let i = symbols.length - 1; i >= 0; i--) {
+    const sym = symbols[i], f = freq[sym];
+    while (state >= f * 524288) {
+      stream[--p] = state & 255;
+      state >>>= 8;
+    }
+    state = Math.floor(state / f) * 4096 + state % f + starts[sym];
+  }
+  header.writeUInt32LE(state, header.length - 4);
+  return Buffer.concat([header, stream.subarray(p)]);
 }
 
 // Run the exact plug-in against a simulated heap before the player can be published.

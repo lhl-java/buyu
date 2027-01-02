@@ -27,3 +27,24 @@ test("keep alternative PNG layouts in the ordinary Unity image decoder", () => {
   assert.equal(opaquePixels(changed), null);
   assert.throws(() => opaquePixels(source.subarray(0, 128)), /Truncated/);
 });
+
+test("reject truncated streams, invalid frequency tables and unsafe heap ranges", () => {
+  const encoded = encode(opaquePixels(source));
+  const src = 16, size = encoded.length, dst = src + size + 16;
+  const heap = Buffer.alloc(dst + 1920 * 1080 * 3 + 16, 0xa5);
+  heap.set(encoded, src);
+  const lib = {};
+  require("node:vm").runInNewContext(plugin,
+    {HEAPU8: heap, mergeInto: Object.assign, LibraryManager: {library: lib}, Math});
+  const decode = (start, length, out, width = 1920) => lib.BuyuBootDecode(start, length, out, width, 1080);
+  assert.equal(decode(src, size, dst, 1919), 0);
+  assert.equal(decode(src, 25615, dst), 0);
+  assert.equal(decode(src, size, src + size - 1), 0);
+  assert.equal(decode(src, size, dst + 17), 0);
+  assert.equal(decode(src, size - 1, dst), 0);
+  assert.deepEqual(heap.subarray(src, src + size), encoded);
+  assert.ok(heap.subarray(dst - 16, dst).every(b => b === 0xa5));
+  assert.ok(heap.subarray(-16).every(b => b === 0xa5));
+  heap.writeUInt16LE(65535, src + 12);
+  assert.equal(decode(src, size, dst), 0);
+});
