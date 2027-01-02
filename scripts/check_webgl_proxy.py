@@ -47,6 +47,15 @@ def check(port, cert, web, art):
             if (expected not in headers.get("Cache-Control", "") or raw != (art / name).read_bytes()
                     or headers.get("Access-Control-Allow-Origin") != "*"):
                 raise ValueError(f"{prefix + name}: {headers}")
+        for sidecar in (art / "blocks").glob("*.bin.br"):
+            name = prefix + "blocks/" + sidecar.stem
+            for accept, compressed in [("gzip, br", True), ("br;q=0, identity", False)]:
+                headers, raw = request(name, headers={"Accept-Encoding": accept})
+                expected = sidecar if compressed else sidecar.with_suffix("")
+                if (raw != expected.read_bytes() or headers.get("Content-Encoding") != ("br" if compressed else None)
+                        or "accept-encoding" not in headers.get("Vary", "").lower()
+                        or "immutable" not in headers.get("Cache-Control", "")):
+                    raise ValueError(f"Unexpected variant for {name}, {accept}: {headers}")
         request(prefix + "blocks/missing.bin", status=404)
         for module in (art / "runtime").glob("*.wasm.br"):
             headers, raw = request(prefix + "runtime/" + module.name)

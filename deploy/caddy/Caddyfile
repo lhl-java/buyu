@@ -40,7 +40,9 @@ buyu.example.com {
 			@catalog path *.json
 			header @catalog Cache-Control "no-cache"
 			header @block Cache-Control "public, max-age=31536000, immutable"
-			file_server
+			file_server {
+				precompressed br
+			}
 		}
 	}
 

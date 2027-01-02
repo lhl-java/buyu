@@ -7,6 +7,7 @@ Lightweight threaded HTTP server for local WebGL testing of 灵海仙渔 (buyu):
 import argparse
 import functools
 import mimetypes
+import re
 import os
 import posixpath
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -28,13 +29,19 @@ class BuyuWebGLHandler(SimpleHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
         self.send_header("Cache-Control", "no-cache")
         path = self.path.split("?", 1)[0]
-        if path.endswith(".gz"):
+        if path.endswith(".bin"):
+            self.send_header("Vary", "Accept-Encoding")
+            if getattr(self, "_brotli_block", False):
+                self.send_header("Content-Encoding", "br")
+        elif path.endswith(".gz"):
             self.send_header("Content-Encoding", "gzip")
         elif path.endswith(".br"):
             self.send_header("Content-Encoding", "br")
         super().end_headers()
 
     def guess_type(self, path):
+        if path.endswith(".bin.br"):
+            return "application/octet-stream"
         if path.endswith(".wasm.gz") or path.endswith(".wasm.br") or path.endswith(".wasm"):
             return "application/wasm"
         if path.endswith(".js.gz") or path.endswith(".js.br"):
@@ -50,6 +57,14 @@ class BuyuWebGLHandler(SimpleHTTPRequestHandler):
             rel = posixpath.normpath(clean[len(prefix):]).lstrip("/")
             candidate = (CDN_ART_DIR / rel.replace("/", os.sep)).resolve()
             if candidate.is_relative_to(CDN_ART_DIR.resolve()) and candidate.is_file():
+                self._brotli_block = False
+                if clean.endswith(".bin") and re.search(
+                        r"(?:^|,)\s*br\s*(?:;\s*q=(?:1(?:\.0+)?|0\.\d*[1-9]\d*)\s*)?(?:,|$)",
+                        self.headers.get("Accept-Encoding", ""), re.I):
+                    compressed = candidate.with_suffix(".bin.br").resolve()
+                    if compressed.is_relative_to(CDN_ART_DIR.resolve()) and compressed.is_file():
+                        self._brotli_block = True
+                        return str(compressed)
                 return str(candidate)
             return str(CDN_ART_DIR / ".missing")
         return super().translate_path(path)
