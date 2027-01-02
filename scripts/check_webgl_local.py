@@ -28,11 +28,18 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT, help="Workspace containing the corresponding art sources")
     parser.add_argument("--split-probe", type=Path, nargs=2, metavar=("WASM_SPLIT", "UNITY_WASM"),
                         help="Experiment in a disposable copy using Unity's wasm-split and its original .wasm[.br]")
+    parser.add_argument("--on-demand", action="store_true", help="Check the optional split player")
+    parser.add_argument("--retry-code", action="store_true", help="Simulate a damaged module before a valid retry")
     args = parser.parse_args()
+    if args.retry_code and (not args.on_demand or args.sea == "all" or args.route or args.parallel or args.proxy):
+        parser.error("--retry-code needs --on-demand and one direct --sea")
+    if args.on_demand and args.split_probe:
+        parser.error("The profiling probe needs the unsplit player")
     if args.split_probe and (args.sea == "all" or args.parallel or args.route or args.proxy):
         parser.error("--split-probe needs a single direct --sea")
-    player = ROOT / "dist" / ("webgl-" + args.theme)
-    cdn = ROOT / "dist" / ("cdn-" + args.theme) / "BuyuArt"
+    variant = "split-" if args.on_demand else ""
+    player = ROOT / "dist" / ("webgl-" + variant + args.theme)
+    cdn = ROOT / "dist" / ("cdn-" + variant + args.theme) / "BuyuArt"
     if not (player / "index.html").is_file() or not (cdn / "package-bootstrap.json").is_file():
         raise SystemExit("Build the matching WebGL player and local CDN first")
     boot = json.loads((cdn / "package-bootstrap.json").read_text("utf-8"))
@@ -65,7 +72,7 @@ def run(args, player, cdn, probe=None):
     env.pop("BUYU_TEST_BARRIER", None)
     if args.proxy:
         env["BUYU_TEST_TLS_PROXY"] = str(args.proxy.resolve(strict=True))
-        env["BUYU_TEST_THEME"] = args.theme
+        env["BUYU_TEST_THEME"] = ("split-" if args.on_demand else "") + args.theme
     providers = json.loads((server / "config/free_llm_providers.json").read_text("utf-8"))
     for provider in providers["providers"]:
         env.pop(provider.get("api_key_env", ""), None)
@@ -101,7 +108,9 @@ def run(args, player, cdn, probe=None):
                         subprocess.run([sys.executable, "-B", "scripts/check_webgl_boot.py",
                                         "--sea", sea, "--base", base, "--server", "http://" + endpoints["http"],
                                         "--timeout", "100", "--route", env["BUYU_TEST_ROUTE"],
-                                        *(["--probe-dir", str(probe)] if probe else [])],
+                                        *(["--probe-dir", str(probe)] if probe else []),
+                                        *(["--on-demand"] if args.on_demand else []),
+                                        *(["--retry-code"] if args.retry_code else [])],
                                        env=env, cwd=ROOT, check=True, timeout=420)
 
                     if args.proxy:

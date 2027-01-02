@@ -26,8 +26,12 @@ def main():
     mode.add_argument("--sea", choices=SEA_X, help="Enter this sea from the landscape lobby")
     mode.add_argument("--coral", dest="sea", action="store_const", const="coral")
     parser.add_argument("--probe-dir", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--on-demand", action="store_true")
+    parser.add_argument("--retry-code", action="store_true")
     args = parser.parse_args()
     logs = Path(__file__).resolve().parents[1] / "logs"
+    if args.on_demand:
+        logs /= "wasm-retry" if args.retry_code else "wasm-demand"
     if args.probe_dir:
         logs /= "wasm-split" if (args.probe_dir / "secondary.wasm").exists() else "wasm-profile"
     barrier = os.environ.get("BUYU_TEST_BARRIER")
@@ -46,6 +50,7 @@ def main():
     logged_in = False
     login_seconds = None
     block_bytes = 0
+    block_wire = 0
     frames = 0
     actions = []
     orientations = []
@@ -99,18 +104,36 @@ def main():
         if fields.get(3) == login_player and fields.get(4):
             shots_confirmed += 1
 
+    module_path = "/StreamingAssets/BuyuArt/runtime/"
+    def runtime_requests():
+        return [item for item in requests if item.startswith(module_path)]
+
     def observe(response):
-        nonlocal logged_in, login_seconds, block_bytes, login_player
+        nonlocal logged_in, login_seconds, block_bytes, block_wire, login_player
         nonlocal share, join_room, clock_start, opening_balance, entry_bytes
         path = urlsplit(response.url).path
         if not entering_player and response.url.startswith(base + "/"):
             entry_bytes += int(response.headers.get("content-length", 0))
         if response.status >= 400:
             errors.append(f"{response.status} {path}")
-        if "/BuyuArt/" in path:
+        if path.startswith(module_path) and args.on_demand:
+            if not path.endswith(".wasm.br"):
+                errors.append("Unexpected runtime path " + path)
+        elif "/BuyuArt/" in path:
             packages.append(path.split("/BuyuArt/", 1)[1])
             if path.endswith(".bin"):
-                block_bytes += int(response.headers.get("content-length", 0))
+                wire = int(response.headers.get("content-length", 0))
+                block_wire += wire
+                if response.headers.get("content-encoding") == "br":
+                    import hashlib
+                    decoded = response.body()
+                    if not path.endswith("/" + hashlib.sha256(decoded).hexdigest() + ".bin") or wire <= 0:
+                        errors.append("corrupt compressed block " + path)
+                    block_bytes += len(decoded)
+                else:
+                    block_bytes += wire
+        if args.retry_code and path.startswith(module_path) and len(runtime_requests()) == 1:
+            return
         if path.endswith(".br") and response.headers.get("content-encoding") != "br":
             errors.append("missing Brotli header " + path)
         if "/Build/" in path:
@@ -211,9 +234,14 @@ def main():
     def check_packages(stage):
         summary = (f"{stage}: login_s={login_seconds}, packages={len(packages)}, block_bytes={block_bytes}, "
                    f"missing={len(expected-set(packages))}, unexpected={len(set(packages)-expected)}, "
-                   f"errors={len(errors)}, ws_frames={frames}")
+                   f"errors={len(errors)}, ws_frames={frames}, art_wire={block_wire}")
         print(summary, flush=True)
         console.append(summary)
+        if args.on_demand:
+            modules = runtime_requests()
+            count = 0 if stage in ("boot", "lobby") else (2 if args.retry_code else 1)
+            if len(modules) != count or len(set(modules)) > 1:
+                raise SystemExit(f"{stage}: expected {count} deferred requests, got {modules}")
         if (not logged_in or errors or set(packages) != expected or len(packages) != len(expected)
                 or block_bytes != sum(blocks.values())):
             raise SystemExit(f"{stage} failed. Inspect {logs.name}/webgl-browser.log")
@@ -225,6 +253,8 @@ def main():
             page = browser.new_page(viewport={"width": 1280, "height": 720})
             def record(message):
                 console.append(message.text)
+                if args.retry_code and "integrity" in message.text.lower() and "/BuyuArt/runtime/" in message.text:
+                    return
                 if message.type == "error" or any(marker in message.text for marker in (
                         "Exception:", "GL_OUT_OF_MEMORY", "GL_CONTEXT_LOST_KHR", "CONTEXT_LOST_WEBGL")):
                     errors.append(message.text)
@@ -239,7 +269,21 @@ def main():
             page.on("dialog", lambda d: (errors.append(d.message), d.dismiss()))
             page.on("response", observe)
             page.on("request", lambda r: requests.append(urlsplit(r.url).path))
-            page.on("requestfailed", lambda r: errors.append(f"{r.failure} {urlsplit(r.url).path}"))
+            def failed_request(request):
+                path = urlsplit(request.url).path
+                if args.retry_code and path.startswith(module_path) and len(runtime_requests()) == 1:
+                    return
+                errors.append(f"{request.failure} {path}")
+
+            page.on("requestfailed", failed_request)
+            if args.retry_code:
+                def damage_once(route):
+                    # Send a valid WebAssembly response with a mismatched integrity hash.
+                    if len(runtime_requests()) == 1:
+                        route.fulfill(status=200, body=b"\0asm\1\0\0\0", content_type="application/wasm")
+                    else:
+                        route.continue_()
+                page.route("**/BuyuArt/runtime/*.wasm.br", damage_once)
             def synchronize(stage):
                 if not barrier:
                     return
@@ -321,9 +365,28 @@ def main():
             if args.sea:
                 canvas = page.locator("canvas").first.bounding_box()
 
+                holding = bool(args.probe_dir and (args.probe_dir / "measure-actions").exists())
+                armed = False
+
                 def click(x, y):
+                    nonlocal armed
                     page.mouse.click(canvas["x"] + canvas["width"] * x / 1920,
                                      canvas["y"] + canvas["height"] * y / 1080, delay=180)
+
+                    if armed:
+                        armed = False
+                        if holding:
+                            page.wait_for_function("globalThis.__buyuHeld === true", timeout=8000)
+                            page.wait_for_timeout(600)
+                            checkpoint("action")
+                        if args.retry_code:
+                            page.wait_for_function("globalThis.buyuFeatureState(0) === -1", timeout=8000)
+                            page.wait_for_timeout(500)
+                            if len(runtime_requests()) != 1 or set(packages) != expected:
+                                raise SystemExit("Bad secondary activated or fetched other resources")
+                            click(x, y)
+                        if args.on_demand:
+                            page.wait_for_function("globalThis.buyuFeatureState(0) === 1", timeout=60000)
 
                 def wait_until(ready):
                     deadline = time.monotonic() + args.timeout
@@ -336,6 +399,7 @@ def main():
                 page.screenshot(path=str(logs / "webgl-lobby.png"))
                 check_packages("lobby")
                 synchronize("lobby")
+                armed = holding or args.on_demand
                 if args.probe_dir:
                     checkpoint("lobby")
                 panels = {

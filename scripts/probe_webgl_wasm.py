@@ -57,6 +57,15 @@ def install(page, root):
     })()""")
     profile = not (root / "secondary.wasm").exists()
 
+    # Profile both the synchronous button press and the suspended player
+    # frames while its feature module is still pending.
+    gated = (root / "measure-actions").exists()
+    if gated:
+        page.add_init_script("""globalThis.buyuFeatureState = begin => {
+            if (begin) globalThis.__buyuHeld = true;
+            return globalThis.__buyuResume ? 1 : 0;
+        }""")
+
     def checkpoint(label):
         if not profile:
             if label == "lobby":
@@ -95,5 +104,7 @@ def install(page, root):
         stamps = [v for (v,) in struct.iter_unpack("<I", data[8:])]
         print(f"Profile {label}: {len(stamps) - stamps.count(0)}/{len(stamps)} functions", flush=True)
         (root / (label + ".profile")).write_bytes(data)
+        if gated and label == "action":
+            page.evaluate("globalThis.__buyuResume = true")
 
     return checkpoint
